@@ -4,12 +4,15 @@ import argparse
 import http.server
 import json
 import threading
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from playwright.sync_api import sync_playwright
 
 from app import app
+from build_pages import RUNTIME_ZIP
 from rules import CARDS, SAMPLE, WEIGHTS, rating, score
 from test_optimizer import game
 
@@ -48,18 +51,26 @@ class StaticSite(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         return super().translate_path(path.removeprefix("/VCircle_optimizer"))
 
+    def do_GET(self):
+        if self.server.blocked is not None and "/runtime/" in self.path:
+            self.server.blocked.append(self.path)
+            self.send_error(404)
+            return
+        super().do_GET()
+
     def log_message(self, *args):
         pass
 
 
 @contextmanager
-def site(url):
+def site(url, blocked=None):
     if url:
         yield url.rstrip("/") + "/"
         return
     assert Path("dist/site/index.html").exists(), "请先运行 python build_pages.py"
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0),
             lambda *args: StaticSite(*args, directory="dist/site")) as server:
+        server.blocked = blocked
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield f"http://127.0.0.1:{server.server_port}/VCircle_optimizer/"
@@ -148,6 +159,42 @@ def check_downloads(browser, url, d):
     page.close()
 
 
+def check_offline_import(browser, d):
+    # 在服务端拒绝运行库请求，覆盖 Service Worker 发起的脚本下载。
+    blocked = []
+    with site(None, blocked) as url, TemporaryDirectory() as tmp:
+        page = open_page(browser, url, True)
+        page.set_viewport_size({"width": 375, "height": 812})
+
+        def select_zip(path):
+            with page.expect_file_chooser() as chooser:
+                page.click("#importRuntime")
+            chooser.value.set_files(path)
+            page.wait_for_function("!document.querySelector('#importRuntime').disabled")
+            assert page.is_enabled("#solve")
+            return page.inner_text("#runtimeNote")
+
+        bad = Path(tmp) / "bad.zip"
+        bad.write_bytes(b"invalid")
+        assert "不完整" in select_zip(bad)
+        assert "已就绪" in select_zip(RUNTIME_ZIP)
+        verify(d, query(page, d))
+        # 篡改内容但保持解压长度一致，确保未通过哈希校验的脚本不会覆盖缓存。
+        with zipfile.ZipFile(RUNTIME_ZIP) as source, zipfile.ZipFile(bad, "w", zipfile.ZIP_DEFLATED) as target:
+            for name in source.namelist():
+                content = source.read(name)
+                if name == "runtime/pyodide.mjs":
+                    content = bytes(len(content))
+                target.writestr(name, content)
+        assert "校验失败" in select_zip(bad)
+        page.reload()
+        page.wait_for_function("document.querySelector('#runtimeNote')?.innerText.includes('已就绪')")
+        result = query(page, d)
+        verify(d, result)
+        assert result["timing"]["workers"] > 1 and not blocked, blocked
+        page.close()
+
+
 def compare(url, channel):
     inputs = dict(cases())
     rows = {}
@@ -227,6 +274,7 @@ def compare(url, channel):
         page.close()
         if url.startswith("http://127.0.0.1:"):
             check_downloads(browser, url, d)
+            check_offline_import(browser, d)
         browser.close()
 
     reference = {k: max(r["reference"][k] for r in rows["demo"]) for k in WEIGHTS}

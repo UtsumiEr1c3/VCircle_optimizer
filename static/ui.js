@@ -324,7 +324,7 @@ async function run(){
   }
   const ticket=version
   $('solve').disabled=true;$('solve').textContent='正在计算…'
-  status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
+  status(window.solveInBrowser?'正在准备浏览器计算…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
     const input=solveInput()
     let result
