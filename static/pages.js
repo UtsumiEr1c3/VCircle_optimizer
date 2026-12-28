@@ -3,7 +3,11 @@ async function isolate(){
   if(!isSecureContext||!navigator.serviceWorker||window!==top)return
   const key='isolation:'+new URL('./',location.href).pathname
   const active=navigator.serviceWorker.controller
-  if(active||crossOriginIsolated||sessionStorage.getItem(key))return
+  if(active||sessionStorage.getItem(key))return
+  if(crossOriginIsolated){
+    await navigator.serviceWorker.register('./isolation.js')
+    return
+  }
   document.body.inert=true
   const timer=setTimeout(()=>{document.body.inert=false},3000)
   try{
@@ -26,31 +30,55 @@ const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad/.test(navigat
 let threads=window.crossOriginIsolated&&typeof SharedArrayBuffer==='function'
   ?Math.min(mobile?4:6,Math.max(1,cores-1)):1
 let worker
-window.solveInBrowser=(input,onReady)=>new Promise((resolve,reject)=>{
-  let timer
+window.solveInBrowser=(input,onProgress=()=>{})=>new Promise((resolve,reject)=>{
+  let timer,fallback=''
   function attempt(){
-    worker??=new Worker('static/worker.js',{type:'module'})
+    try{worker??=new Worker('static/worker.js',{type:'module'})}
+    catch(err){reject(err);return}
     const current=worker
-    function failed(err){
+    let stage='python'
+    function failed(err,timeout=false){
       if(worker!==current)return
       clearTimeout(timer)
       current.terminate()
       worker=null
-      if(!threads){reject(err);return}
-      threads=threads>1?1:0
-      console.warn('Solver runtime failed, retrying with worker count',threads,err)
+      console.warn('Solver failed',stage,err)
+      if(stage==='python'){
+        resolve({error:'基础库'+(timeout?'加载超时':'加载失败')+'，试摆也需要它。请换网络后重新计算，或使用本机版。'})
+        return
+      }
+      if(!threads){resolve({error:'试摆超时或运行失败，请重试或使用本机版。'});return}
+      threads=threads>1&&!(stage==='cp'&&timeout)?1:0
+      fallback=threads?'多线程不可用，正在重试单线程':'CP-SAT '+(timeout?'超时':'不可用')+'，自动切换到试摆'
       attempt()
     }
-    current.onerror=failed
+    function watch(ms=75000){
+      clearTimeout(timer)
+      timer=setTimeout(()=>failed(Error('Solver timeout'),true),ms)
+    }
+    watch()
+    onProgress({label:fallback||'正在准备 Python 基础库…'})
+    current.onerror=err=>failed(err)
     current.onmessage=({data})=>{
       if(worker!==current)return
-      if(data==='ready'){
-        onReady(threads)
-        // 原生线程启动失败可能无法返回 Promise。允许额外的下载和建模时间。
-        if(threads)timer=setTimeout(()=>failed(Error('CP-SAT timeout')),input.seconds*1000+60000)
+      if(data.timeout)failed(Error('Runtime download stalled'),true)
+      else if(data.progress){
+        watch()
+        onProgress(data)
+      }else if(data==='ready'){
+        stage='cp'
+        watch()
+        onProgress({threads,label:threads?'正在加载 CP-SAT 求解器…':fallback||'正在准备试摆…'})
+      }else if(data==='search'){
+        stage='search'
+        watch(input.seconds*1000+60000)
+        const label=threads?'浏览器 CP-SAT · '+threads+' 线程':fallback||'正在试摆'
+        onProgress({label:label+' · 搜索预算 '+input.seconds+' 秒'})
       }else if(data.runtimeError)failed(data.runtimeError)
       else{
         clearTimeout(timer)
+        current.onerror=current.onmessage=null
+        if(stage==='python'){current.terminate();worker=null}
         resolve(data)
       }
     }

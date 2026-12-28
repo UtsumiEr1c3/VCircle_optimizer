@@ -32,9 +32,8 @@ def build():
     (site / "static").mkdir(exist_ok=True)
     for name in ("rules.py", "solver.py", "cp_model_wasm.py", "cards.json", "LICENSE"):
         shutil.copyfile(name, site / name)
-    for name in ("style.css", "ui.js", "scan.js", "import.js", "pages.js", "worker.js"):
+    for name in ("style.css", "ui.js", "scan.js", "import.js", "pages.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
-    shutil.copyfile("static/isolation.js", site / "isolation.js")
     data = dict(boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
     (site / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     html = Path("static/index.html").read_text(encoding="utf-8")
@@ -45,6 +44,7 @@ def build():
     (site / "index.html").write_text(html, encoding="utf-8")
 
     # 运行库随站点部署，玩家无需访问其他 CDN。
+    assets = []
     with npm_archive("cp-sat-wasm", "2.2.2",
                      "Cvlp/iWbxbDCESJKkwwBY3+ABeeO/t7xqu6dug46RMdaKeAP+ePpYFFkMwMpisEfPHsRqTut4mQmgq6hotWFBQ==") as package:
         # 保留 ESM 的相对路径。浏览器按 JSPI 支持情况只加载一种运行库。
@@ -58,18 +58,24 @@ def build():
                     and path.parts[0] in ("browser", "wasm") and path.suffix in (".js", ".wasm")):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_bytes(package.extractfile(member).read())
+                assets.append(root / path)
         (root / "LICENSE").write_bytes(package.extractfile("package/LICENSE").read())
 
     with npm_archive("pyodide", "314.0.8",
                      "74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==") as package:
         for name in ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide-lock.json"):
             (runtime / name).write_bytes(package.extractfile("package/" + name).read())
-        # 将标准库作为模块加载，避免下载管理器接管压缩包请求。
-        stdlib = package.extractfile("package/python_stdlib.zip").read()
-        (runtime / "stdlib.js").write_text(
-            'export default "data:application/octet-stream;base64,' + base64.b64encode(stdlib).decode() + '"',
-            encoding="ascii",
-        )
+            assets.append(runtime / name)
+        # 避开下载管理器对 .zip 的接管，也省去标准库转 Base64 的开销。
+        (runtime / "stdlib.bin").write_bytes(package.extractfile("package/python_stdlib.zip").read())
+        assets.append(runtime / "stdlib.bin")
+
+    # fetch 的流已由浏览器解压，进度按原文件大小计算。仅运行库参与缓存。
+    manifest = {p.relative_to(runtime).as_posix(): [p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest()]
+                for p in assets}
+    shared = f"const runtimeFiles={json.dumps(manifest)}\n" + Path("static/runtime.js").read_text(encoding="utf-8")
+    for name, target in (("worker.js", site / "static/worker.js"), ("isolation.js", site / "isolation.js")):
+        target.write_text(shared + "\n" + (Path("static") / name).read_text(encoding="utf-8"), encoding="utf-8")
 
 
 if __name__ == "__main__":

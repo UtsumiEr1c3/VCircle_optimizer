@@ -104,9 +104,48 @@ def open_page(browser, url, isolated):
 def query(page, d):
     return page.evaluate("""async d=>{
       const attempts=[]
-      const result=await window.solveInBrowser(d,n=>attempts.push(n))
+      const result=await window.solveInBrowser(d,p=>{if(p.threads!=null)attempts.push(p.threads)})
       return {...result,attempts}
     }""", d)
+
+
+def check_downloads(browser, url, d):
+    # 缩短本地测试的无进展超时，分别挂起基础库和求解器。
+    page = open_page(browser, url, False)
+    pending = []
+
+    def short_timeout(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=response.text().replace("controller.abort(),45000", "controller.abort(),2000"))
+
+    page.context.route("**/static/worker.js", short_timeout)
+    page.context.route("**/stdlib.bin", lambda route: pending.append(route), times=1)
+    page.click("#solve")
+    page.wait_for_selector("#status progress", timeout=5000)
+    page.wait_for_function("!document.querySelector('#solve').disabled", timeout=10000)
+    assert "基础库加载超时" in page.inner_text("#status")
+    pending.pop().abort()
+    page.context.route("**/cp_sat_runtime*.wasm", lambda route: pending.append(route), times=1)
+    result = query(page, d)
+    assert result["attempts"] == [1, 0] and result["fallback"]
+    pending.pop().abort()
+    verify(d, result)
+    page.close()
+
+    # 刷新后禁止再次联网取大文件，检查缓存命中和重新启动后的计算结果。
+    page = open_page(browser, url, True)
+    verify(d, query(page, d))
+    page.reload()
+    page.wait_for_function("!!document.querySelector('#solve')?.onclick")
+    page.context.route("**/runtime/**", lambda route: route.abort())
+    result = page.evaluate("""async d=>{
+      const cached=[]
+      const r=await solveInBrowser(d,p=>{if(p.cached)cached.push(p.label)})
+      return {...r,cached}
+    }""", d)
+    assert result["cached"] == ["Python 基础库", "CP-SAT 求解器"]
+    verify(d, result)
+    page.close()
 
 
 def compare(url, channel):
@@ -169,9 +208,9 @@ def compare(url, channel):
                 assert page.locator("#report").inner_text()
             page.close()
 
-        # 首次加载失败后以新 Worker 重试单线程。
+        # 适配层不经 Service Worker 缓存，模拟它首次加载失败后重试单线程。
         page = open_page(browser, url, True)
-        page.context.route("**/ortools/browser/cp-sat.js", lambda route: route.abort(), times=1)
+        page.context.route("**/cp_model_wasm.py", lambda route: route.abort(), times=1)
         r = query(page, inputs["star"])
         verify(inputs["star"], r)
         assert len(r["attempts"]) == 2 and r["attempts"][0] > 1 and r["attempts"][1] == 1, r["attempts"]
@@ -186,6 +225,8 @@ def compare(url, channel):
         verify(d, r)
         assert r["attempts"] == [1, 0] and r["fallback"] and not r["optimal"]
         page.close()
+        if url.startswith("http://127.0.0.1:"):
+            check_downloads(browser, url, d)
         browser.close()
 
     reference = {k: max(r["reference"][k] for r in rows["demo"]) for k in WEIGHTS}

@@ -26,6 +26,20 @@ function save(){
 function status(msg,bad=false){
   $('status').textContent=msg;$('status').className=bad?'error':''
 }
+function runtimeProgress({label,done,total,cached}){
+  if(!total){status(label);return}
+  if(done===total){
+    status(label+(cached?'已从本地缓存读取':'下载完成')+'，正在初始化…')
+    return
+  }
+  const mb=n=>(n/1000000).toFixed(1)
+  status('正在加载 '+label+' · '+mb(done)+' / '+mb(total)+' MB · '+Math.floor(done*100/total)+'%')
+  const bar=document.createElement('progress')
+  bar.setAttribute('aria-label',label)
+  bar.max=total
+  bar.value=done
+  $('status').append(bar)
+}
 function boxInfo(count,total){
   const box=data.boxes[d.box]
   if(d.box==='村好剑'){
@@ -315,8 +329,8 @@ async function run(){
     const input=solveInput()
     let result
     if(window.solveInBrowser){
-      result=await window.solveInBrowser(input,threads=>{
-        if(version===ticket)status((threads?'浏览器 CP-SAT · '+threads+' 线程':'CP-SAT 不可用，正在试摆')+' · 搜索预算 '+d.seconds+' 秒')
+      result=await window.solveInBrowser(input,progress=>{
+        if(version===ticket)runtimeProgress(progress)
       })
     }else{
       const response=await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})

@@ -12,9 +12,11 @@
 
 ## 网页版与本机版
 
-网页版打开即可使用。首次访问可能自动刷新一次以开启多线程。第一次点「计算推荐摆法」时会从站点加载 [Pyodide](https://github.com/pyodide/pyodide/tree/314.0.8)（MPL-2.0）和 [or-tools-wasm 的 CP-SAT 子包](https://github.com/Axelwickm/or-tools-wasm/blob/stable/docs/setup.md)（Apache-2.0）。建模和搜索都在浏览器后台线程中完成，截图和对局不上传。
+网页版打开即可使用。首次访问可能自动刷新一次以开启多线程。第一次点「计算推荐摆法」时会加载 [Pyodide](https://github.com/pyodide/pyodide/tree/314.0.8)（MPL-2.0）和 [or-tools-wasm 的 CP-SAT 子包](https://github.com/Axelwickm/or-tools-wasm/blob/stable/docs/setup.md)（Apache-2.0）。进度条按浏览器解压后的数据文件大小显示，实际网络流量通常更小。加载和初始化不占搜索秒数。建模和搜索都在浏览器后台线程中完成，截图和对局不上传。
 
-两版共用 `solver.py`、`rules.py` 和 `cards.json`。本机使用官方 Python OR-Tools，网页版优先使用多线程 CP-SAT，桌面最多 6 线程，移动端最多 4 线程，按浏览器报告的逻辑核心数预留一核。不能开启跨源隔离时使用单线程。多线程运行失败会换新 Worker 重试单线程，CP-SAT 仍不可用时保留 Pyodide 限时试摆，只给候选方案。Pyodide 本身加载失败时需刷新重试或使用本机版。
+两版共用 `solver.py`、`rules.py` 和 `cards.json`。本机使用官方 Python OR-Tools，网页版优先使用多线程 CP-SAT，桌面最多 6 线程，移动端最多 4 线程，按浏览器报告的逻辑核心数预留一核。不能开启跨源隔离时使用单线程。多线程运行失败会换新 Worker 重试单线程。CP-SAT 大文件下载超时或单线程仍不可用时会自动切到限时试摆，只给候选方案。试摆也需要 Pyodide，基础库加载失败时请换网络后再点计算，或使用本机版。
+
+同一浏览器在同一站点会复用已下载并校验通过的运行库。清理站点数据、浏览器回收空间或禁止缓存后，可能需要重新下载。页面、规则和卡表仍需联网加载。
 
 两版分别保存对局和已学习的图标。切换设备、浏览器或网址后需重新录入。
 
@@ -147,6 +149,7 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 - 本机版使用 Python 3.13 和 `requirements.txt` 中的依赖。另有 `node --test test_scan.js test_ui.js` 检查机体属性顺序、头像匹配、卡栏拼接与特性显示，运行该测试需要 Node.js。
 - 在 GitHub 仓库的 Pages 设置里选择 GitHub Actions，推送到 `main` 后由工作流构建和发布。可用 `python build_pages.py` 生成 `dist/site`，再用 `python -m http.server 8000 --bind 127.0.0.1 --directory dist/site` 预览。首次构建从 npm 下载 Pyodide 314.0.8 和 cp-sat-wasm 2.2.2，校验 SHA-512 并缓存到 `dist/`。构建无需 Node.js 或后端服务。运行库随站点发布，浏览器按 JSPI 支持情况加载对应的 WASM 或 Asyncify 版本。
 - `static/isolation.js` 构建后位于站点根目录。GitHub Pages 上由同源 Service Worker 为项目路径中的页面和 Worker 补充 COOP/COEP 响应头。需要 HTTPS 或 localhost。禁用 Service Worker 时仍可单线程运行。若自行托管，也可以直接设置 [COOP/COEP](https://github.com/Axelwickm/or-tools-wasm/blob/stable/docs/setup.md#browser-requirements)。
+- 构建时把运行库文件大小和 SHA-256 写入两个 Worker。Service Worker 缓存运行库脚本，计算 Worker 缓存 WASM、标准库和包清单。只更新计算器代码无需重新下载这些文件。原站单个文件连续 45 秒无数据会中止，正常下载会持续重置计时。
 - `cp_model_wasm.py` 只实现当前模型使用的整数约束和表达式。Pyodide 批量转换模型并保留 64 位整数，约束未变化时只替换目标。Worker 异步调用 `CpSat.createModel` 和 `CpSat.solveProto`，按下标一次取回解向量，交给 Python 独立复算。
 
 - [cards.json](cards.json) 按卡名记录原表编号 `id`、类型 `kind`、品质上限 `cap` 和分级属性 `bonuses`。协同和积极按点数记录，其余属性按百分点记录，例如 `2.8` 表示 +2.8%。
