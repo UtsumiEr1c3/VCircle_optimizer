@@ -22,6 +22,116 @@ def game(cells, stock, **kw):
 
 
 class TestOptimizer(unittest.TestCase):
+    def test_taffy_dodge(self):
+        d = game([0, 1, 2, 3, 4, 6, 7, 9, 10], {"直觉闪身": [1, 15]}, count=2)
+        taffy = dict(d["people"][0], vTypeId=90009001, base=[10, 30, 20, 888], will=3000)
+        d["people"] = [taffy, dict(d["people"][0], base=[0, 0, 0, 7])]
+        for style in (None, 1, 2):
+            taffy["styleId"] = style
+            r = score(d, {0: 0, 1: 3}, {2: "直觉闪身"}, [])
+            self.assertEqual(r["people"][0]["values"], [10, 30, 20, 0])
+            self.assertEqual(r["best"][3], 7 + r["total"])
+            self.assertGreater(r["people"][0]["pressure"], 400)
+            self.assertEqual(solve(d)["best"], r["best"])
+        d.update(count=1, people=[taffy])
+        for mode in ("sum", "star", "top3", "min", "mix"):
+            r = solve(dict(d, mode=mode))
+            self.assertEqual(r["best"][3], 0)
+            self.assertEqual(r["metrics"]["min"], 0)
+        taffy["highest"] = "闪避"
+        with self.assertRaises(ValueError):
+            solve(d)
+
+    def test_style_weight(self):
+        # 没有贴卡时，基础属性再高也不会得到配卡奖励。
+        d = game([0, 1, 6, 7], {})
+        base = d["people"][0]
+        d["people"] = [dict(base, base=[100, 0, 0, 0], vTypeId=90003001, styleId=2),
+                       dict(base, base=[110, 0, 0, 0])]
+        for weight in (0, 25, 50):
+            r = solve(dict(d, styleWeight=weight))
+            self.assertEqual(r["best"][0], 110)
+            self.assertEqual(r["metrics"]["top3"]/r["top3Scale"], 110)
+        # 队友保持全队最高，卡贴给破军才有额外收益。
+        d.update(grid="O"*36, count=2, stock={"意志轰炸": [1, 15]})
+        for pos, matches in [(12, 1), (15, 0), (35, 0)]:
+            r = score(d, {0: 0, 1: 3}, {pos: "意志轰炸"}, [])
+            self.assertEqual(r["metrics"]["top3"]/r["top3Scale"],
+                             r["values"]["top3"] + matches * r["total"] / 4)
+        d["people"][1].update(vTypeId=90004001, styleId=2)
+        r = score(d, {0: 0, 1: 3}, {2: "意志轰炸"}, [])
+        self.assertEqual([p["matched"] for p in r["people"]], [[2], [2]])
+        self.assertEqual(r["metrics"]["top3"]/r["top3Scale"], r["values"]["top3"] + r["total"]/2)
+
+    def test_preferred_card_placement(self):
+        # 左右各一个卡位。对调两张卡不改变队伍四维、总星和攻防。
+        d = game([0, 1, 4, 5, 6, 7, 10, 11, 12, 17], {"意志轰炸": [1, 15], "洞察要害": [1, 15]}, count=2)
+        base = d["people"][0]
+        d["people"] = [dict(base, vTypeId=90003001, styleId=2), dict(base, vTypeId=90010001, styleId=1)]
+        layout = {12: "意志轰炸", 17: "洞察要害"}
+        wrong = score(d, {0: 4, 1: 0}, layout, [])
+        for weight in (25, 50):
+            r = solve(dict(d, styleWeight=weight))
+            self.assertEqual(r["best"], wrong["best"])
+            self.assertEqual(r["total"], wrong["total"])
+            self.assertEqual(r["metrics"]["top3"]/r["top3Scale"], r["values"]["top3"] + 2*r["total"]*weight/100)
+            for a in r["people"]:
+                self.assertEqual([r["cards"][p]["name"] for p in a["matched"]],
+                                 [["意志轰炸"], ["洞察要害"]][a["index"]])
+        for config in [dict(styleWeight=0), dict(mode="top3")]:
+            r = score(dict(d, **config), {0: 0, 1: 4}, layout, [])
+            self.assertEqual(r["metrics"]["top3"], r["values"]["top3"])
+
+    def test_opening(self):
+        d = game([0, 1, 6, 7], {}, opening=True)
+        for vid, will, bonus in [(90003001, 0, [0, 80, 0, 80]), (90005001, 209, [0]*4),
+                                 (90005001, 210, [0, 120, 0, 0]), (90010001, 539, [0, 0, 300, 0]),
+                                 (90010001, 540, [0, 0, 400, 0])]:
+            d["people"][0].update(vTypeId=vid, styleId=1, will=will)
+            r = solve(d)
+            self.assertEqual(r["best"], bonus)
+            self.assertEqual(r["metrics"]["top3"]/r["top3Scale"], r["values"]["top3"])
+            self.assertEqual(score(dict(d, opening=False), {0: 0}, {}, [])["best"], [0]*4)
+
+    def test_unit_duties(self):
+        data = app.test_client().get("/data").json
+        self.assertEqual(len(data["units"]), 12)
+        for u in data["units"]:
+            self.assertEqual(len(u["initial"]), 5)
+            self.assertEqual([s["styleId"] for s in u["styles"]], [1, 2])
+            self.assertTrue(all(s["duty"] in data["duties"] for s in u["styles"]))
+        d = game([0, 1, 6, 7, 35], {"钢铁意志@9": [1, 7]})
+        person = d["people"][0]
+        person.update(vTypeId=90003001, styleId=1)
+        for will, gain in [(29, 0), (30, 15), (899, 15), (900, 30)]:
+            person["will"] = will
+            r = score(d, {0: 0}, {35: "钢铁意志@9"}, [])
+            self.assertEqual(r["people"][0]["pressure"], 400 + gain)
+        d["stock"]["钢铁意志@9"][1] = 6
+        self.assertEqual(solve(d)["metrics"]["pressure"], 400000)
+        person["styleId"] = 3
+        with self.assertRaisesRegex(ValueError, "流派"):
+            solve(d)
+
+    def test_duty_lineup(self):
+        # 两张远离机体的卡合计 14 星，加上两台机体刚好触发辅助担当。
+        d = game([0, 1, 3, 4, 6, 7, 9, 10, 30, 35], {"钢铁意志@9": [2, 7]}, count=2)
+        base = dict(d["people"][0], will=900)
+        support = dict(base, vTypeId=90006001, styleId=2)
+        attacker = dict(base, vTypeId=90003001, styleId=2)
+        d["people"] = [support, attacker, dict(base, attack=1, pressure=1)]
+        r = solve(d)
+        self.assertEqual(r["total"], 20)
+        self.assertEqual({a["index"]: a["duty"] for a in r["people"]}, {
+            0: dict(attack=0, pressure=0), 1: dict(attack=5, pressure=15)})
+        self.assertEqual(r["reference"]["attack"], 42500)
+        self.assertEqual(r["reference"]["pressure"], 407500)
+        d["people"][2] = dict(base, attack=100, pressure=1000)
+        r = solve(d)
+        self.assertEqual([a["index"] for a in r["people"]], [1, 2])
+        self.assertEqual(r["metrics"]["attack"], 72000)
+        self.assertEqual(r["metrics"]["pressure"], 700000)
+
     def test_box_grids(self):
         self.assertEqual(app.test_client().get("/data").json["boxes"], BOXES)
         for name, box in BOXES.items():

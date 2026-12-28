@@ -31,7 +31,7 @@ let python,cp
 async function init(){
   const py=await loadPyodide({indexURL:runtimeRoot,stdLibURL:runtimeRoot+'stdlib.bin'})
   self.postMessage({progress:true,label:'正在加载规则和卡表…'})
-  await Promise.all(['rules.py','solver.py','cards.json'].map(async name=>{
+  await Promise.all(['rules.py','solver.py','cards.json','units.json'].map(async name=>{
     const response=await fetch('../'+name)
     if(!response.ok)throw Error('Cannot load '+name)
     py.FS.writeFile(name,await response.text())

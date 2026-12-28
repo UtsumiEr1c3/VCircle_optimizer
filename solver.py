@@ -16,6 +16,9 @@ from rules import (
     ROW,
     COL,
     TYPES,
+    duty_tiers,
+    point_bases,
+    card_preferences,
     lineup_count,
     open_cells,
     order,
@@ -846,7 +849,9 @@ async def solve_shared(d, cp_model, workers, fixed=None):
                 min(8, sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t)) for t in TYPES
             ),
         )
-        base_bound = sum(max(a["base"][j] for a in people) for j in range(4))
+        bases = [point_bases(d, a) for a in people]
+        point_bound = 8 * max_star + max(v or 0 for base in bases for v in base)
+        base_bound = sum(max(base[j] or 0 for base in bases) for j in range(4))
         if (
             initial
             and d["mode"] in ("sum", "top3")
@@ -863,20 +868,30 @@ async def solve_shared(d, cp_model, workers, fixed=None):
                 fallback=False,
             )
             return initial
+        preferred, weight = card_preferences(d)
+        matched_points = []
         for j, t in enumerate(TYPES):
             per_unit = []
             for i, a in enumerate(people):
+                if bases[i][j] is None:
+                    # 失效项仍保留变量类型，供严格最高和网页版模型比较。
+                    zero = used[i] * 0
+                    per_unit.append(zero)
+                    individual[i].append(zero)
+                    continue
                 hits = m.new_int_var(0, 8, "")
                 m.add(hits == sum(gate(adj[p, i], typ[p, t]) for p in cells))
                 points = m.new_int_var(0, 8 * max_star, "")
                 m.add_multiplication_equality(points, [hits, total])
-                per_unit.append(points + used[i] * a["base"][j])
+                if t in preferred.get(i, ()):
+                    matched_points.append(points)
+                per_unit.append(points + used[i] * bases[i][j])
                 individual[i].append(per_unit[-1])
-            high = m.new_int_var(0, 8 * max_star + 9999, "")
+            high = m.new_int_var(0, point_bound, "")
             m.add_max_equality(high, per_unit)
             best.append(high)
         m.add(sum(best) <= base_bound + max_hits * total)
-        low = m.new_int_var(0, 8 * max_star + 9999, "")
+        low = m.new_int_var(0, point_bound, "")
         m.add_min_equality(low, best)
         for i, a in enumerate(people):
             if a.get("highest"):
@@ -888,6 +903,9 @@ async def solve_shared(d, cp_model, workers, fixed=None):
     else:
         options = {"star": total}
     if mixing:
+        if weight:
+            # 加权只看相邻卡贡献的拼点，不放大基础值和开局被动。
+            options["top3"] = options["top3"] * 4 + sum(matched_points) * weight
         # 同名特性只计一种。多人攻防取上阵角色平均，避免多放机体直接抬高面板。
         options["traits"] = sum(atleast(sum(v)) for v in active.values())
         count_units = m.new_int_var(1, len(people), "")
@@ -896,7 +914,17 @@ async def solve_shared(d, cp_model, workers, fixed=None):
         # 锋芒毕露达到门槛后按全部星数增加抗压。
         extra_pressure = 3 * gate(atleast(total, 100), total) if box == "合锋破阵" else 0
         stats = {"attack": [], "pressure": []}
+        # 同一档星数只做一次整除。辅助担当按其他上阵机体逐人计入队伍总值。
+        steps = {}
         for i, a in enumerate(people):
+            for step, others, field, amount in duty_tiers(a):
+                if step not in steps:
+                    steps[step] = m.new_int_var(0, max_star // step, "")
+                    m.add_division_equality(steps[step], total, step)
+                active_steps = gate(used[i], steps[step])
+                if others:
+                    active_steps = sum(gate(used[j], active_steps) for j in ids if j != i)
+                stats[field].append(active_steps * (1000 * amount))
             atk = a.get("attack", 40)
             hp = a.get("pressure", 400)
             stats["attack"].append(atk * 1000 * used[i])

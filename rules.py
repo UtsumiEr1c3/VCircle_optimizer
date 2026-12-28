@@ -52,7 +52,48 @@ def variants():
 
 
 CARDS, VARIANTS = variants()
+ROSTER = json.loads(Path(__file__).with_name("units.json").read_text(encoding="utf-8"))
+UNITS = {u["vTypeId"]: u for u in ROSTER["units"]}
+STYLES = {(vid, s["styleId"]): s for vid, u in UNITS.items() for s in u["styles"]}
 WEIGHTS = {"top3": 45, "min": 10, "attack": 15, "pressure": 15, "traits": 15}
+
+
+def style_of(person):
+    return STYLES.get((person.get("vTypeId"), person.get("styleId")), {})
+
+
+def point_bases(d, person):
+    """None 表示该项失效，连相邻卡带来的拼点也要跳过。"""
+    base = person["base"]
+    if UNITS.get(person.get("vTypeId"), {}).get("noDodge"):
+        return [*base[:3], None]
+    if d.get("opening"):
+        for tier in reversed(style_of(person).get("opening", [])):
+            if person["will"] >= tier["will"]:
+                return [v + tier.get(t, 0) for t, v in zip(TYPES, base)]
+    return base
+
+
+def card_preferences(d):
+    """按候选编号查偏好的卡类。倍率以四分之一点为单位，所有摆法用同一尺度。"""
+    weight = d.get("styleWeight", 25) // 25
+    if d["mode"] != "mix" or not weight:
+        return {}, 0
+    preferred = {}
+    for i, person in enumerate(d["people"]):
+        rec = style_of(person).get("recommend", "")
+        if rec and rec not in ("无", "任意"):
+            preferred[i] = rec.split("/")
+    return preferred, weight if preferred else 0
+
+
+def duty_tiers(person):
+    """仅计算随全盘星数变化的担当加成，固定属性沿用输入面板。"""
+    duty = ROSTER["duties"].get(style_of(person).get("duty"))
+    if duty:
+        for tier in duty["tiers"]:
+            if person["will"] >= tier["will"]:
+                yield duty["step"], duty["others"], tier["field"], tier["amount"]
 
 
 def rating(metrics, reference):
@@ -173,6 +214,9 @@ def validate(d):
     check(isinstance(d["box"], str) and d["box"] in BOXES, "未知芯盒")
     check(num(d["budget"], 36) and num(d["seconds"], 120) and d["seconds"] >= 1)
     check(d["mode"] in ("star", "sum", "top3", "min", "mix"))
+    check(type(d.get("opening", False)) is bool, "开局加成选项无效")
+    weight = d.get("styleWeight", 25)
+    check(type(weight) is int and weight in (0, 25, 50), "流派权重无效")
     floors = d.get("minScores", {}) if d["mode"] == "mix" else {}
     check(isinstance(floors, dict) and floors.keys() <= WEIGHTS.keys(), "请检查最低分项目")
     for k, value in floors.items():
@@ -184,6 +228,9 @@ def validate(d):
     check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
     lineup_count(d)
     for a in d["people"]:
+        vid, style = a.get("vTypeId"), a.get("styleId")
+        check(vid is None or type(vid) is int and vid in UNITS, "未知机体")
+        check(style is None or type(style) is int and (vid, style) in STYLES, "机体流派无效")
         check(all(num(a[k]) for k in ("logic", "will", "sense")))
         check(
             all(num(a.get(k, 400)) for k in ("attack", "pressure")), "请填写 0 至 9999 的基础攻击和抗压"
@@ -432,6 +479,13 @@ def score(d, units, placed, extra):
     check(set(d["required"]) <= set(traits), "必选特性没有激活")
     total = 3 * len(units) + sum(c["star"] for c in cards.values())
     bonus = box_bonus(d["box"], total, len(units))
+    duty = {i: dict(attack=0, pressure=0) for i in units}
+    for src, person in team.items():
+        for step, others, field, amount in duty_tiers(person):
+            for target in units:
+                if (target != src) == others:
+                    duty[target][field] += total // step * amount
+    preferred, weight = card_preferences(d)
     people = []
     stats = {"attack": 0, "pressure": 0}
     for i, p in units.items():
@@ -441,28 +495,37 @@ def score(d, units, placed, extra):
             buffs.update(VARIANTS[placed[q]]["bonuses"])
         if box == "区域骑士" and any(d["grid"][q] in "TS" for q in BLOCK[p]):
             buffs["区域联动驻场增伤"] = 200
-        # 百分比先作用于基础面板，再加芯盒固定值。保留千分之一点。
+        # 百分比先作用于基础面板，再加芯盒与担当固定值。保留千分之一点。
         panel = {}
         for field, label in (("attack", "攻击"), ("pressure", "抗压")):
             raw = (
                 team[i].get(field, 40 if field == "attack" else 400) * (1000 + buffs[label])
-                + 1000 * bonus[field]
+                + 1000 * (bonus[field] + duty[i][field])
             )
             stats[field] += raw
             panel[field] = raw / 1000
+        bases = point_bases(d, team[i])
+        matched = sorted(q for q in hits if kind[q] in preferred.get(i, ())
+                         and bases[TYPES.index(kind[q])] is not None)
         values = [
-            base + total * sum(kind[q] == t for q in hits) for t, base in zip(TYPES, team[i]["base"])
+            0 if base is None else base + total * sum(kind[q] == t for q in hits)
+            for t, base in zip(TYPES, bases)
         ]
         required = team[i].get("highest")
         if required:
             j = TYPES.index(required)
             check(all(values[j] > v for t, v in enumerate(values) if t != j), "技能要求未满足")
         people.append(
-            dict(index=i, **panel, pos=p, values=values, buffs={k: v / 10 for k, v in buffs.items()})
+            dict(index=i, **panel, pos=p, values=values, duty=duty[i], matched=matched,
+                 buffs={k: v / 10 for k, v in buffs.items()})
         )
     best = [max(vals) for vals in zip(*(a["values"] for a in people))]
+    # 本人相邻的匹配卡独立贡献偏好收益，即使该项全队最高值来自队友。
+    scale = 4 if weight else 1
+    top3 = sum(best) - min(best)
+    preference = total * weight * sum(len(a["matched"]) for a in people)
     metrics = dict(
-        top3=sum(best) - min(best),
+        top3=top3 * scale + preference,
         min=min(best),
         traits=len(set(traits)),
         **{k: v // len(units) for k, v in stats.items()},
@@ -471,7 +534,7 @@ def score(d, units, placed, extra):
         sum=sum(best),
         min=min(best),
         star=total,
-        top3=sum(best) - min(best),
+        top3=top3,
     )
     return dict(
         total=total,
@@ -479,6 +542,7 @@ def score(d, units, placed, extra):
         cards=cards,
         unlock=unlock,
         best=best,
+        top3Scale=scale,
         metrics=metrics,
         logic=logic,
         bonus=bonus,

@@ -79,6 +79,21 @@ summary{cursor:pointer;color:var(--purple)}
 .person+.person,.item{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
 .person button{float:right;border:0;padding:0;color:var(--muted);font-size:12px}
 .person .line{gap:4px}
+.person .roster{gap:8px}
+.roster select{font-size:13px;padding-inline:4px}
+.duty{background:#f3f1ff;border-radius:9px;padding:8px 10px;line-height:1.7;font-size:12px;color:#65637b}
+.duty strong,.dutyGain{color:var(--purple)}
+.duty span{margin-left:8px}
+.passive{border-top:1px solid #ded9fa;margin-top:5px;padding-top:5px}
+.openingHint{color:#5842aa}
+.person .noDodge{font-size:12px;color:#914812}
+.person input:disabled{color:#756c7f;background:#edeaf1}
+.tiers div:before{content:'○';margin-right:5px}
+.tiers .unlocked{color:#296653}
+.tiers .unlocked:before{content:'✓';font-weight:700}
+.initial{font-size:12px;margin:6px 0}
+.initial p{white-space:pre-line;margin:0;color:#31364a}
+.person .initial button{padding:0 12px;background:#ebe7ff;color:var(--purple)}
 .person input{padding:6px 3px;text-align:center;appearance:textfield}
 .person input::-webkit-inner-spin-button{appearance:none}
 h2 button,.row button{font-size:13px;padding:4px 8px}
@@ -98,7 +113,7 @@ small{color:#acafc9;align-self:center;text-align:center;font:12px Consolas}
 .special:before{content:"✦";color:#ffe177;position:absolute;top:0;right:4px;font-size:16px}
 #board .new{outline:2px solid #c9f69f}
 #board .mech{background:linear-gradient(135deg,#765aea,#5138c4);color:white;cursor:default;border-color:#b8a9fd}
-.mech b{font:bold 42px/1.15 Consolas}.mech span{font-size:13px}
+.mech b{font:bold 42px/1.15 Consolas}.mech span{font-size:clamp(11px,2.8vw,13px)}
 .t0{--light:#fff0c7;--ink:#845208}.t1{--light:#e7deff;--ink:#6241be}.t2{--light:#ffe0e9;--ink:#ae2d60}.t3{--light:#d1ecff;--ink:#14689e}
 #board .card{background:var(--light);color:var(--ink);border:0;font-size:clamp(11px,1vw,14px)}
 #board .card.special:before{color:#6b4500;font-size:13px;top:-2px;right:2px}

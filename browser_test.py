@@ -31,6 +31,16 @@ def cases():
                 {"洞察要害": [1, 25]}, count=3, box="三角进攻", mode="star")
     team["people"] *= 3
     yield "team", team
+    person = dict(SAMPLE["people"][0], will=900)
+    yield "duties", game([0, 1, 3, 4, 6, 7, 9, 10, 30, 35], {"钢铁意志@9": [2, 7]}, count=2,
+                         people=[dict(person, vTypeId=90006001, styleId=2),
+                                 dict(person, vTypeId=90003001, styleId=2)])
+    yield "passives", game([0, 1, 2, 3, 4, 6, 7, 9, 10], {"直觉闪身": [1, 15]}, count=2,
+                           opening=True, people=[dict(person, vTypeId=90009001, styleId=1, base=[0, 10, 0, 888]),
+                                                  dict(person, vTypeId=90003001, styleId=1)])
+    yield "preference", game([0, 1, 4, 5, 6, 7, 10, 11, 12, 17], {"意志轰炸": [1, 15], "洞察要害": [1, 15]},
+                             count=2, people=[dict(person, vTypeId=90003001, styleId=2),
+                                              dict(person, vTypeId=90010001, styleId=1)])
     yield "breakthrough", game([0, 1, 6, 7, 2, 8, 14, 20, 35],
                               {"战歌起": [4, 24], "钢铁意志": [1, 15]}, box="合锋破阵")
     floors = game([0, 1, 6, 7], {}, minScores={"attack": 7.51})
@@ -209,6 +219,24 @@ def compare(url, channel):
         browser = pw.chromium.launch(channel=channel)
         for isolated in (True, False):
             page = open_page(browser, url, isolated)
+            page.select_option(".character", "90003001")
+            page.select_option(".style", "1")
+            assert page.locator(".tiers .unlocked").count() == 1
+            page.locator(".person input").nth(1).fill("900")
+            assert page.locator(".tiers .unlocked").count() == 2
+            page.click(".initial summary")
+            page.select_option(".initial select", label="5 级")
+            page.click(".initial button")
+            assert page.locator(".person input").evaluate_all("inputs=>inputs.map(i=>+i.value)") == [
+                43, 61, 131, 37, 21, 27, 25, 28, 285]
+            page.select_option(".character", "90009001")
+            page.select_option(".style", "2")
+            dodge = page.locator(".person input").nth(6)
+            assert dodge.is_disabled() and dodge.input_value() == "0"
+            page.select_option(".character", "90003001")
+            assert dodge.is_enabled() and dodge.input_value() == "25"
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.click("#demo")
             page.select_option("#choose", "心之壁")
             page.locator("details:has(#cardInfo) summary").click()
             page.select_option("#previewLevel", "2")

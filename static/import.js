@@ -101,11 +101,12 @@
       unit.face?'没有可靠匹配。填写机体名后，可在下次识别时匹配头像。':'未检测到绿色头像选框，请手动选择机体。'
     const target=$('unitTarget'),name=$('unitName'),remember=$('rememberFace')
     target.replaceChildren(new Option('请选择机体',''))
-    d.people.forEach((a,i)=>target.add(new Option('机体 0'+(i+1)+(a.name?' · '+a.name:''),i)))
+    const unitName=a=>a.name||unitOf(a)?.name||''
+    d.people.forEach((a,i)=>target.add(new Option('机体 0'+(i+1)+(unitName(a)?' · '+unitName(a):''),i)))
     if(d.people.length<3)target.add(new Option('＋ 新增机体',d.people.length))
-    const found=match?d.people.findIndex(a=>a.name===match):-1
+    const found=match?d.people.findIndex(a=>unitName(a)===match):-1
     if(found>=0)target.value=found
-    else if(d.people.length===1&&!d.people[0].name)target.value='0'
+    else if(d.people.length===1&&!unitName(d.people[0]))target.value='0'
     else if(match&&d.people.length<3)target.value=d.people.length
     name.value=match
     remember.checked=!!unit.code

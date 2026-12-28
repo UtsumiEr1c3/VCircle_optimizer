@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from flask import Flask, jsonify, request, send_file
-from rules import BOXES, CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
+from rules import BOXES, CARDS, ROSTER, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
 from solver import solve
 
 app = Flask(__name__)
@@ -27,6 +27,7 @@ def index():
 def data():
     return jsonify(
         boxes=BOXES,
+        **ROSTER,
         cards=CARDS,
         variants=VARIANTS,
         weights=WEIGHTS,
@@ -91,8 +92,8 @@ if __name__ == "__main__":
             webbrowser.open(url)
             sys.exit(0)
         threading.Thread(target=open_when_ready, daemon=True).start()
-    # 静态文件会即时更新，服务也要同步重载 Python 规则和卡牌数据。
+    # 静态文件会即时更新，服务也要同步重载 Python 规则和数据表。
     run_simple(
         "127.0.0.1", 5186, app, threaded=True, use_reloader=True,
-        extra_files=[str(Path(__file__).with_name("cards.json"))],
+        extra_files=[str(Path(__file__).with_name(name)) for name in ("cards.json", "units.json")],
     )

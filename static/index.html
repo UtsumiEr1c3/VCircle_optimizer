@@ -63,10 +63,34 @@
 </div>
 </section>
 <section><h2>候选机体 <button id="scanUnit">识别属性</button><button id="addUnit">＋ 机体</button></h2>
-<div id="people"></div><p>填配装前的数值。攻击 40、抗压 400 为暂估，可修改。</p></section>
+<template id="unitOptions">
+  <div class="line roster">
+    <label>角色<select class="character"><option value="">自定义</option></select></label>
+    <label>流派<select class="style"><option value="">不计流派</option></select></label>
+  </div>
+  <div class="duty" hidden>
+    <strong></strong><span></span>
+    <div class="tiers"></div>
+    <div class="passive"></div>
+    <div class="openingHint"></div>
+  </div>
+  <details class="initial">
+    <summary>查看初始属性</summary>
+    <div class="line"><label>角色等级<select></select></label><button type="button">套用初始值</button></div>
+    <p></p>套用会覆盖下方九项数值，不含局内养成。
+  </details>
+</template>
+<div id="people"></div><p>选择角色、流派会保留面板数值。请填配装前的主数值，默认攻防为暂估。</p></section>
 <details class="note"><summary>更多设置</summary>
 <label>排序目标<select id="mode"><option value="mix">综合评分（默认）</option><option value="sum">四项拼点合计</option><option value="star">芯盒总星</option><option value="top3">最高三项合计</option><option value="min">最弱项最大</option></select></label>
 <p id="explain"></p>
+<div id="styleSetting">
+<label>流派配卡偏好（仅综合评分）
+<select id="styleWeight"><option value="0">关闭</option><option value="25">+25%（默认）</option><option value="50">+50%</option></select></label>
+<p>优先把流派推荐类型的卡放在该机体旁边。只加权这些卡提供的拼点，面板数值不变。</p>
+</div>
+<label><input type="checkbox" id="opening"> 计入开局固定层数</label>
+<p>仅模拟七杀、铁壁、大馋麂子的开局拼点。后续消耗和换位不计。</p>
 <label>搜索秒数（1–120）<input id="seconds" type="number" min="1" max="120"></label>
 </details>
 </aside>

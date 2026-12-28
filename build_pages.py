@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from urllib.request import urlopen
 
-from rules import BOXES, CARDS, SAMPLE, VARIANTS, WEIGHTS
+from rules import BOXES, CARDS, ROSTER, SAMPLE, VARIANTS, WEIGHTS
 
 CP_VERSION, PY_VERSION = "2.2.2", "314.0.8"
 RUNTIME_ZIP = Path(f"dist/VCircle-runtime-{PY_VERSION}-{CP_VERSION}.zip")
@@ -34,11 +34,11 @@ def build():
     runtime = site / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
     (site / "static").mkdir(exist_ok=True)
-    for name in ("rules.py", "solver.py", "cp_model_wasm.py", "cards.json", "LICENSE"):
+    for name in ("rules.py", "solver.py", "cp_model_wasm.py", "cards.json", "units.json", "LICENSE"):
         shutil.copyfile(name, site / name)
     for name in ("style.css", "ui.js", "scan.js", "import.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
-    data = dict(boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
+    data = dict(boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE, **ROSTER)
     (site / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     html = Path("static/index.html").read_text(encoding="utf-8")
     html = html.replace('<script src="static/ui.js">', '<script src="static/pages.js"></script>\n<script src="static/ui.js">')

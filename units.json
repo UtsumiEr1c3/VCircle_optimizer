@@ -1,0 +1,129 @@
+{
+  "duties": {
+    "生存担当": {"step": 10, "others": false, "tiers": [{"will": 30, "field": "pressure", "amount": 15}, {"will": 900, "field": "pressure", "amount": 15}]},
+    "进攻担当": {"step": 10, "others": false, "tiers": [{"will": 30, "field": "attack", "amount": 1}, {"will": 900, "field": "attack", "amount": 1}]},
+    "辅助担当": {"step": 20, "others": true, "tiers": [{"will": 30, "field": "attack", "amount": 1}, {"will": 900, "field": "pressure", "amount": 15}]}
+  },
+  "units": [
+    {
+      "vTypeId": 90003001, "name": "星瞳", "mech": "杀戮天使", "attack": 28, "pressure": 285, "base": [37, 21, 27, 25],
+      "initial": [[21, 11, 51], [31, 19, 71], [41, 27, 91], [51, 35, 111], [61, 43, 131]],
+      "styles": [
+        {"styleId": 1, "name": "七杀", "recommend": "会心/闪避", "positions": [1, 3], "duty": "生存担当",
+         "passiveId": 990003001, "passive": "小星星｜开局 4 层，每层格挡、闪避各 +20，消耗后会降低。", "opening": [{"will": 0, "格挡": 80, "闪避": 80}]},
+        {"styleId": 2, "name": "破军", "recommend": "破招", "positions": [2, 3], "duty": "进攻担当",
+         "passiveId": 990003021, "passive": "小黑星｜队伍每消耗 1 行动值获得 2 层黑星，每层攻击 +1%。"}
+      ]
+    },
+    {
+      "vTypeId": 90004001, "name": "七海Nana7mi", "mech": "鲨鱼武士", "attack": 27, "pressure": 279, "base": [48, 54, 14, 10],
+      "initial": [[53, 20, 10], [73, 30, 18], [92, 41, 26], [112, 51, 34], [132, 61, 42]],
+      "styles": [
+        {"styleId": 1, "name": "心之渊", "recommend": "格挡", "positions": [1], "duty": "生存担当",
+         "passiveId": 990004001, "passive": "压力｜每损失 20% 抗压获得 1 层脆鲨，每层提升格挡。私人领域检查自身格挡是否最高，可并列。"},
+        {"styleId": 2, "name": "鲨之海", "recommend": "破招", "positions": [2], "duty": "进攻担当",
+         "passiveId": 990004021, "passive": "鲨意｜破招和直伤可叠撕咬，攻击收益看站位。鲨影奇袭检查自身破招是否最高，可并列。"}
+      ]
+    },
+    {
+      "vTypeId": 90005001, "name": "扇宝", "mech": "流浪拳手", "attack": 30, "pressure": 285, "base": [50, 25, 25, 25],
+      "initial": [[28, 14, 41], [40, 30, 51], [53, 44, 62], [66, 57, 74], [78, 72, 85]],
+      "styles": [
+        {"styleId": 1, "name": "铁壁", "recommend": "格挡/闪避", "positions": [1], "duty": "生存担当",
+         "passiveId": 990005001, "passive": "蓄势｜每闪避 3 次获得 2 层内劲，每层格挡 +40。意志达到 210 时，心眼开局给 3 层。", "opening": [{"will": 210, "格挡": 120}]},
+        {"styleId": 2, "name": "霸摔", "recommend": "任意", "positions": [2, 3], "duty": "进攻担当",
+         "passiveId": 990005021, "passive": "攻势｜连携攻击或连携追击可获 2 层拳势，每层全队破招 +20。"}
+      ]
+    },
+    {
+      "vTypeId": 90006001, "name": "恬豆发芽了", "mech": "宫廷法师", "attack": 28, "pressure": 270, "base": [35, 13, 29, 32],
+      "initial": [[11, 11, 61], [17, 17, 87], [22, 22, 115], [27, 27, 143], [33, 33, 169]],
+      "styles": [
+        {"styleId": 1, "name": "战豆", "recommend": "会心/破招", "positions": [2], "duty": "进攻担当",
+         "passiveId": 990006001, "passive": "洞察｜连携命中获得 2 层宇宙，初始每层全队闪避 +30。"},
+        {"styleId": 2, "name": "奶豆", "recommend": "闪避", "positions": [1, 2], "duty": "辅助担当",
+         "passiveId": 990006021, "passive": "试探｜在 1 号位登场获得 3 层豆蔻，基础每层闪避 +50。"}
+      ]
+    },
+    {
+      "vTypeId": 90007001, "name": "雫るる", "mech": "流浪剑士", "attack": 28, "pressure": 297, "base": [21, 30, 35, 42],
+      "initial": [[35, 40, 8], [49, 55, 17], [63, 69, 27], [77, 83, 37], [91, 97, 47]],
+      "styles": [
+        {"styleId": 1, "name": "砥牙", "recommend": "任意", "positions": [3], "duty": "辅助担当",
+         "passiveId": 990007001, "passive": "牙仙｜抗压大于 0 时为 1 号位分担伤害。意志 3000 后，后台可在对抗时支援对应拼点。"},
+        {"styleId": 2, "name": "武牙", "recommend": "闪避/会心", "positions": [1], "duty": "生存担当",
+         "passiveId": 990007021, "passive": "鸣鞘｜进入 1 号位获得 2 层刃魂，每层增伤 1%。"}
+      ]
+    },
+    {
+      "vTypeId": 90008001, "name": "东爱璃Lovely", "mech": "月亮圣徒", "attack": 28, "pressure": 297, "base": [23, 65, 13, 25],
+      "initial": [[17, 57, 9], [27, 77, 17], [37, 97, 25], [47, 117, 33], [57, 137, 41]],
+      "styles": [
+        {"styleId": 1, "name": "圣恩", "recommend": "格挡", "positions": [1], "duty": "生存担当",
+         "passiveId": 990008001, "passive": "圣衣｜首次登场获得 10 层圣衣，受伤消耗层数并减伤。"},
+        {"styleId": 2, "name": "王道", "recommend": "任意", "positions": [2, 3], "duty": "辅助担当",
+         "passiveId": 990008021, "passive": "前偶像｜1 号位受伤时有 30% 概率获得闪耀，给 1 号位减伤。"}
+      ]
+    },
+    {
+      "vTypeId": 90009001, "noDodge": true, "name": "永雏塔菲", "mech": "人偶之王", "attack": 28, "pressure": 300, "base": [23, 42, 49, 10],
+      "initial": [[39, 35, 9], [54, 49, 18], [68, 63, 28], [82, 77, 38], [96, 91, 48]],
+      "styles": [
+        {"styleId": 1, "name": "不灭之塔", "recommend": "格挡", "positions": [1], "duty": "生存担当",
+         "passiveId": 990009031, "passive": "抗压喵｜闪避恒为 0。抗压比例高于对手时基础格挡 +15%，否则 −5%。意志 3000 时闪避策略可借用格挡。"},
+        {"styleId": 2, "name": "至高之塔", "recommend": "任意", "positions": [2], "duty": "进攻担当",
+         "passiveId": 990009011, "passive": "加油喵｜闪避恒为 0。连携上限提高，招式初始被封印。"}
+      ]
+    },
+    {
+      "vTypeId": 90010001, "name": "折原露露", "mech": "荒野鹿王", "attack": 28, "pressure": 297, "base": [21, 30, 35, 42],
+      "initial": [[14, 36, 33], [24, 51, 46], [34, 66, 59], [44, 77, 76], [53, 90, 92]],
+      "styles": [
+        {"styleId": 1, "name": "大馋麂子", "recommend": "会心", "positions": [1], "duty": "生存担当",
+         "passiveId": 990010001, "passive": "饥饿｜开局 10 层，每层会心 +30，意志达到 540 后每层 +40。会心时转移层数。", "opening": [{"will": 0, "会心": 300}, {"will": 540, "会心": 400}]},
+        {"styleId": 2, "name": "好大哥", "recommend": "破招", "positions": [2], "duty": "进攻担当",
+         "passiveId": 990010021, "passive": "忠肝｜连携和吞吃可叠义气，提升破招。患难相随要求自身破招全队最高，可并列。", "teamCheck": {"skill": "患难相随", "will": 60, "attr": "破招"}}
+      ]
+    },
+    {
+      "vTypeId": 90011001, "name": "雪糕cheese", "mech": "奇思妙手", "attack": 28, "pressure": 297, "base": [23, 65, 13, 25],
+      "initial": [[31, 14, 38], [44, 24, 53], [58, 34, 67], [72, 44, 81], [86, 54, 95]],
+      "styles": [
+        {"styleId": 1, "name": "运筹帷幄", "recommend": "破招/会心", "positions": [2, 3], "duty": "进攻担当",
+         "passiveId": 990011021, "passive": "长生劫｜处于 2、3 号位时自身破招、会心减半，1 号位获得原值的 25%。未指定战斗站位，不折算。"},
+        {"styleId": 2, "name": "以身入局", "recommend": "闪避/格挡", "positions": [1], "duty": "生存担当",
+         "passiveId": 990011001, "passive": "人生如棋｜在 1 号位时，双方消耗行动值有概率落子，影响后台增伤和前排减伤。"}
+      ]
+    },
+    {
+      "vTypeId": 90012001, "name": "早稻叽", "mech": "光之恶魔", "attack": 27, "pressure": 282, "base": [15, 20, 15, 20],
+      "initial": [[36, 14, 33], [50, 23, 48], [62, 33, 64], [79, 44, 74], [94, 55, 86]],
+      "styles": [
+        {"styleId": 1, "name": "怠惰之罪", "recommend": "无", "positions": [2, 3], "duty": "进攻担当",
+         "passiveId": 990012021, "passive": "慵懒｜连携或噩梦连击命中时施加睡意，降低目标伤害。"},
+        {"styleId": 2, "name": "贪婪之罪", "recommend": "会心/破招", "positions": [1], "duty": "生存担当",
+         "passiveId": 990012001, "passive": "小恶魔｜开局消耗抗压，命中后恢复。贪心要求会心全队最高，可并列。", "teamCheck": {"skill": "贪心", "will": 210, "attr": "会心"}}
+      ]
+    },
+    {
+      "vTypeId": 90013001, "name": "白神遥Haruka", "mech": "幸运海豹", "attack": 27, "pressure": 282, "base": [15, 20, 15, 20],
+      "initial": [[19, 9, 55], [29, 17, 75], [39, 25, 95], [49, 33, 115], [59, 41, 135]],
+      "styles": [
+        {"styleId": 1, "name": "傻子前辈", "recommend": "任意", "positions": [1], "duty": "辅助担当",
+         "passiveId": 990013001, "passive": "可爱豹击｜我方行动时随机获得 5 或 8 层豹击率，基础效果为全队增伤。"},
+        {"styleId": 2, "name": "幸运豹豹", "recommend": "会心/破招", "positions": [2, 3], "duty": "进攻担当",
+         "passiveId": 990013021, "passive": "豹言暴语｜双方破招、会心可叠豹复心，提升自身伤害。"}
+      ]
+    },
+    {
+      "vTypeId": 90018001, "name": "宣小纸不怕火", "mech": "挽歌骑士", "attack": 28, "pressure": 297, "base": [23, 65, 13, 25],
+      "initial": [[37, 33, 13], [52, 46, 23], [66, 60, 33], [80, 74, 43], [94, 88, 53]],
+      "styles": [
+        {"styleId": 1, "name": "不灭之纸", "recommend": "格挡", "positions": [1], "duty": "生存担当",
+         "passiveId": 990018001, "passive": "纸历｜首次登场获得 12 层真纸棒，初始每层格挡 +40，受伤会掉层。"},
+        {"styleId": 2, "name": "冲锋之骑", "recommend": "会心", "positions": [2], "duty": "进攻担当",
+         "passiveId": 990018021, "passive": "骑士精神｜己方首次破防时获得 6 层信条，初始每层会心 +40。"}
+      ]
+    }
+  ]
+}

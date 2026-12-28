@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id)
-const names=['破招','格挡','会心','闪避'], keys=['box','budget','count','mode','seconds']
+const names=['破招','格挡','会心','闪避'], keys=['box','budget','count','mode','seconds','styleWeight']
 const scoreLabels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
 const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
 const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
@@ -65,6 +65,7 @@ function changed(clear=true){
   $('report').innerHTML='';$('detail').textContent=''
   $('explain').textContent=desc[d.mode]
   $('scoreLimits').hidden=d.mode!=='mix'
+  $('styleSetting').hidden=d.mode!=='mix'
   const active=Object.entries(scoreLabels).filter(([k])=>d.minScores[k]>0)
   $('limitSummary').textContent=active.length?active.map(([k,label])=>label+' ≥ '+d.minScores[k]).join(' · '):'（可选）'
   $('boxRule').textContent=boxInfo(d.count)
@@ -83,7 +84,77 @@ function updateCount(){
     '<option value="0">自动选择</option>'+d.people.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
   select.value=d.count
 }
+function unitOf(a){
+  return data.units.find(u=>u.vTypeId===a.vTypeId)
+}
+function openingText(style,will){
+  const tier=style?.opening?.findLast(t=>will>=t.will)
+  return tier?names.filter(t=>tier[t]).map(t=>t+' +'+tier[t]).join('、'):''
+}
+function unitOptions(el,a){
+  el.append($('unitOptions').content.cloneNode(true))
+  const character=el.querySelector('.character'),style=el.querySelector('.style')
+  const unit=unitOf(a),selected=unit?.styles.find(s=>s.styleId===a.styleId)
+  for(const u of data.units)character.add(new Option(u.name,u.vTypeId))
+  character.value=a.vTypeId??''
+  character.onchange=()=>{
+    delete a.styleId
+    delete a.initialLevel
+    if(character.value)a.vTypeId=Number(character.value)
+    else delete a.vTypeId
+    form()
+  }
+  style.disabled=!unit
+  el.querySelector('.initial').hidden=!unit
+  if(!unit)return
+  el.querySelector('b').textContent+=' · '+unit.mech
+  for(const s of unit.styles)style.add(new Option(s.name,s.styleId))
+  style.value=a.styleId??''
+  style.onchange=()=>{
+    if(style.value)a.styleId=Number(style.value)
+    else delete a.styleId
+    form()
+  }
+  const level=el.querySelector('.initial select')
+  unit.initial.forEach((_,i)=>level.add(new Option((i+1)+' 级',i+1)))
+  level.value=a.initialLevel||1
+  level.onchange=()=>{
+    const [will,logic,sense]=unit.initial[level.value-1]
+    el.querySelector('.initial p').textContent='意志 '+will+' · 逻辑 '+logic+' · 感知 '+sense+
+      '\n攻击 '+unit.attack+' · 抗压 '+unit.pressure+'\n破 / 格 / 会 / 闪　'+unit.base.join(' / ')
+  }
+  level.onchange()
+  el.querySelector('.initial button').onclick=()=>{
+    a.initialLevel=Number(level.value)
+    const [will,logic,sense]=unit.initial[a.initialLevel-1]
+    Object.assign(a,{will,logic,sense,attack:unit.attack,pressure:unit.pressure,base:[...unit.base]})
+    form()
+    status('已套用'+unit.name+' '+a.initialLevel+' 级初始属性，可按本回合面板调整。')
+  }
+  if(!selected)return
+  const info=el.querySelector('.duty'),duty=data.duties[selected.duty]
+  info.hidden=false
+  info.querySelector('strong').textContent=selected.duty
+  const hint=['无','任意'].includes(selected.recommend)?'属性不限':'推荐 '+selected.recommend
+  info.querySelector('span').textContent=hint+' · '+selected.positions.join('/')+' 号位'
+  info.querySelector('.passive').textContent=selected.passive
+  const tiers=info.querySelector('.tiers')
+  for(const [i,t] of duty.tiers.entries()){
+    const line=document.createElement('div')
+    line.textContent='意志 ≥ '+t.will+' · 每 '+duty.step+'★ '+(duty.others?'队友':'自身')+scoreLabels[t.field]+(i?' 再':' ')+'+'+t.amount
+    tiers.append(line)
+  }
+  function refresh(){
+    duty.tiers.forEach((t,i)=>tiers.children[i].classList.toggle('unlocked',a.will>=t.will))
+    const opening=openingText(selected,a.will)
+    info.querySelector('.openingHint').textContent=opening?(d.opening?'已计开局 ':'开局未计 ')+opening:''
+  }
+  refresh()
+  return refresh
+}
 function form(){
+  d.styleWeight??=25
+  $('opening').checked=!!d.opening
   d.people.forEach(a=>{a.attack??=40;a.pressure??=400;a.highest??=''})
   updateCount()
   for(const id of keys)$(id).value=d[id]
@@ -97,12 +168,23 @@ function form(){
     if(a.name)el.querySelector('b').textContent+=' · '+a.name
     const del=el.querySelector('button')
     if(del)del.onclick=()=>{d.people.splice(i,1);d.count=Math.min(d.count,d.people.length);form()}
+    const refreshDuty=unitOptions(el,a)
+    const noDodge=unitOf(a)?.noDodge
+    if(noDodge){
+      const notice=document.createElement('p')
+      notice.className='noDodge'
+      notice.textContent='闪避按 0 计算。闪避卡仍提供星数、面板加成和特性。'
+      el.append(notice)
+    }
     function row(obj,fields,labels){
       const div=document.createElement('div');div.className='line'
       fields.forEach((k,j)=>{
         const lab=document.createElement('label');lab.textContent=labels[j]
         const inp=document.createElement('input');inp.type='number';inp.min=0;inp.max=9999;inp.value=obj[k]
-        inp.oninput=()=>{obj[k]=Number(inp.value);changed()}
+        if(noDodge&&obj===a.base&&k===3){
+          inp.disabled=true;inp.value=0;inp.title='原始闪避 '+obj[k]+'，切换角色后恢复'
+        }
+        inp.oninput=()=>{obj[k]=Number(inp.value);if(k==='will')refreshDuty?.();changed()}
         lab.append(inp);div.append(lab)
       })
       el.append(div)
@@ -114,7 +196,14 @@ function form(){
     lab.textContent='技能要求'
     const select=document.createElement('select')
     select.className='highest';select.add(new Option('无限制',''))
-    for(const t of names)select.add(new Option(t+'严格最高',t))
+    for(const t of names){
+      const option=new Option(t+'严格最高',t)
+      if(noDodge&&t==='闪避'){
+        option.disabled=true
+        option.textContent='闪避严格最高（无法满足）'
+      }
+      select.add(option)
+    }
     select.value=a.highest
     select.onchange=()=>{a.highest=select.value;changed()}
     lab.append(select);el.append(lab)
@@ -213,8 +302,14 @@ function detail(p){
   const a=r.cards[p], c=data.variants[a.code]
   const sources=Object.entries(a.sources).map(([k,v])=>k+' +'+v).join(' · ')
   const buffs=Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')
+  const effects=a.near.map(i=>{
+    const blocked=c.kind==='闪避'&&unitOf(d.people[i])?.noDodge
+    const matched=r.parts&&r.people.find(u=>u.index===i).matched.includes(p)
+    return '机体 '+(i+1)+' · '+(blocked?'闪避失效':c.kind+' +'+r.total)+'，'+buffs+
+      (matched?'（符合配卡偏好）':'')
+  })
   $('detail').textContent=coord(p)+' '+a.name+' Lv.'+c.level+'  '+a.star+'★'+(a.lost?'（溢出 '+a.lost+'）':'')+'\n'+sources+'\n'+
-    (a.near.length?'机体 '+a.near.map(i=>i+1).join('、')+' 获得 '+c.kind+' +'+r.total+'，'+buffs:'未相邻机体，不提供相邻属性加成')+
+    (effects.join('\n')||'未相邻机体，不提供相邻属性加成')+
     '\n'+c.rule+(c.trait?'\n'+(a.active?'已激活':'未激活')+' · '+traitText(data.cards[c.name],r.logic):'')
 }
 function draw(){
@@ -244,7 +339,9 @@ function draw(){
     if(mech){
       if(p!==mech.pos)continue
       b.className='cell mech';b.style.gridArea=(y+2)+' / '+(x+2)+' / span 2 / span 2'
-      b.innerHTML='<b>0'+(mech.index+1)+'</b><span>机体　3★</span>'
+      const unit=unitOf(d.people[mech.index])
+      b.innerHTML='<b>0'+(mech.index+1)+'</b><span></span>'
+      b.querySelector('span').textContent=(unit?.mech||'机体')+'　3★'
     }else if(a){
       b.className+=' card t'+names.indexOf(data.cards[a.name].kind)
       b.innerHTML='<strong>'+a.name+'</strong><b>'+a.star+'★</b>'
@@ -288,7 +385,7 @@ function report(){
   if(r.parts){
     lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
     for(const [k,label] of Object.entries(scoreLabels)){
-      const unit=['attack','pressure'].includes(k)?1000:1
+      const unit=['attack','pressure'].includes(k)?1000:k==='top3'?r.top3Scale:1
       const peak=r.reference[k]/unit
       lines.push('<div title="本次最高 '+peak+'">'+label+'<b>'+r.parts[k].toFixed(2)+'<small> / '+data.weights[k]+'</small></b></div>')
     }
@@ -296,18 +393,44 @@ function report(){
     $('title').textContent='推荐摆放 · '+r.total+' ★ · '+v.toFixed(2)+' 分'
   }
   lines.push('<div class="stats">'+names.map((t,i)=>'<div class="t'+i+'">'+t+'<b>'+r.best[i]+'</b></div>').join('')+'</div>')
-  for(const a of r.people)lines.push('<p><b class="unitTitle">机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(d.people[a.index].highest?d.people[a.index].highest+'最高 ✓':'')+'</p>')
+  for(const a of r.people){
+    const person=d.people[a.index],bonus=a.duty,unit=unitOf(person)
+    const style=unit?.styles.find(s=>s.styleId===person.styleId)
+    const opening=d.opening&&openingText(style,person.will)
+    const notes=[]
+    if(unit?.noDodge)notes.push('闪避固定为 0')
+    if(style?.passiveId===990009031&&person.will>=3000)notes.push('一菲应战仅在闪避策略对抗时借用格挡')
+    if(opening)notes.push('已计开局 '+opening)
+    if(r.parts&&a.matched.length){
+      const cards=a.matched.map(p=>coord(p)+' '+r.cards[p].name).join('、')
+      notes.push('符合配卡偏好　'+cards)
+    }
+    if(style?.teamCheck&&person.will>=style.teamCheck.will){
+      const {skill,attr}=style.teamCheck,j=names.indexOf(attr)
+      notes.push(skill+' · '+attr+(a.values[j]===r.best[j]?'已达全队最高':'距全队最高差 '+(r.best[j]-a.values[j])))
+    }
+    const gains=['attack','pressure'].filter(k=>bonus[k]).map(k=>scoreLabels[k]+' +'+bonus[k])
+    lines.push('<p><b class="unitTitle">机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(person.highest?person.highest+'最高 ✓':'')+
+      (gains.length?'<br><span class="dutyGain">已含担当加成　'+gains.join('　')+'</span>':'')+
+      (notes.length?'<br>'+notes.join('　'):'')+'</p>')
+  }
+  if(r.parts&&r.top3Scale>1){
+    const extra=r.metrics.top3/r.top3Scale-r.values.top3
+    lines.push('<p>最高三项 '+r.values.top3+'，相邻偏好卡额外计入 '+extra+' 拼点（'+d.styleWeight+'%）。仅用于综合评分，面板数值不变。</p>')
+  }
   const unique=[...new Set(r.traits)]
   lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
   if(data.boxes[d.box].attackPerStar)lines.push('<p>'+d.box+'　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+
     (b.damage?'　驻场增伤 +'+b.damage+'%':'')+(b.assist?'　援助增伤 +'+b.assist+'%':'')+'</p>')
   for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>buffText(k,v)).join('　')+'</p>')
-  if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
+  if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒与担当固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
   lines.push('</details></section>')
   $('report').innerHTML=lines.join('')
   $('report').querySelectorAll('.unitTitle').forEach((title,i)=>{
-    const name=d.people[r.people[i].index].name
-    if(name)title.textContent+=' · '+name
+    const a=d.people[r.people[i].index],unit=unitOf(a)
+    const style=unit?.styles.find(s=>s.styleId===a.styleId)
+    const label=[a.name,unit?.name!==a.name?unit?.name:'',style?.name].filter(Boolean).join(' · ')
+    if(label)title.textContent+=' · '+label
   })
   $('legend').textContent+='　·　'+(r.unlock.length?'解锁顺序　'+r.unlock.map(coord).join(' → '):'无需开格')
   $('detail').textContent=''
@@ -350,7 +473,7 @@ async function init(){
   const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
   if(!response.ok)throw Error('Data request failed: '+response.status)
   data=await response.json()
-  if(!data.boxes||!data.variants?.['钢铁意志@9']||!data.weights){
+  if(!data.boxes||!data.variants?.['钢铁意志@9']||!data.weights||!data.units||!data.duties){
     status(window.solveInBrowser?'页面数据版本过旧，请强制刷新。':'本机服务版本过旧，请关闭原服务窗口，再双击 start.cmd。',true)
     return
   }
@@ -399,6 +522,7 @@ async function init(){
     d.stock[k][0]=Math.min(32,d.stock[k][0]+1);stock();changed()
   }
   $('addUnit').onclick=()=>{d.people.push(fresh());form()}
+  $('opening').onchange=()=>{d.opening=$('opening').checked;form()}
   for(const [code,text] of Object.entries(tools)){
     const b=document.createElement('button');b.textContent=text
     b.onclick=()=>{brush=code;for(const el of $('tools').children)el.classList.toggle('selected',el===b)}
