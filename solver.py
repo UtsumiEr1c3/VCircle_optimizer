@@ -59,9 +59,10 @@ def upper_stars(d):
         ceiling += min(cards, targets) * min(5, value // growth["step"])
     if d["box"] in ("聚光灯++", "村好剑"):
         ceiling += min(cards, 8 * size) * (will // 200)
-    elif "units" in preset and (d["count"] or 1) <= preset["units"] <= size:
+    elif "units" in preset and size >= preset["units"]:
         # 自动上阵时也要覆盖只上两台触发区域骑士的情况。
-        ceiling += cards * preset["stars"]
+        if d["box"] == "合锋破阵" or d["count"] in (0, preset["units"]):
+            ceiling += cards * preset["stars"]
     for code, (n, _) in stock.items():
         k = VARIANTS[code]["name"]
         same = qty[VARIANTS[code]["kind"]]
@@ -510,7 +511,9 @@ async def solve_shared(d, cp_model, workers, fixed=None):
     if growth:
         growth_stars = m.new_int_var(0, 5, "")
         m.add_min_equality(growth_stars, [5, quotient(growth["step"], growth["attr"])])
-    if "units" in preset:
+    if box == "合锋破阵":
+        enabled = atleast(sum(used), preset["units"])
+    elif "units" in preset:
         enabled = new()
         m.add(sum(used) == preset["units"]).only_enforce_if(enabled)
         m.add(sum(used) != preset["units"]).only_enforce_if(~enabled)

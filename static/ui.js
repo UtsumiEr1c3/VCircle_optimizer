@@ -35,9 +35,11 @@ function boxInfo(count,total){
   }
   if(!box.growth)return box.note
   const g=box.growth,attr=g.attr==='logic'?'芯盒逻辑':'上阵总感知'
-  const state=count?count===box.units?'人数符合':'人数不符，未加星':'按实际上阵数结算'
+  const minimum=d.box==='合锋破阵'
+  const eligible=minimum?count>=box.units:count===box.units
+  const state=count?eligible?'人数符合':'人数不符，未加星':'按实际上阵数结算'
   const stars=g.name+'按'+attr+'每满 '+g.step+' 点给'+g.kinds.join('、')+'卡各 +1★，每张最多 +5★。'
-  const placement='恰好上阵 '+box.units+' 台时，'+box.note+'各 +'+box.stars+'★（'+state+'）。'
+  const placement=(minimum?'至少':'恰好')+'上阵 '+box.units+' 台时，'+box.note+'各 +'+box.stars+'★（'+state+'）。'
   if(d.box==='区域骑士')return stars+placement+'区域联动使占用特殊格的机体驻场增伤 +20%，每台只算一次。'
   if(d.box==='三角进攻')return stars+placement+'三位一体在上阵 3 台时使援助增伤 +20%。'
   const threshold=total==null?'满 100★':total>=100?'已达 100★':'还差 '+(100-total)+'★'

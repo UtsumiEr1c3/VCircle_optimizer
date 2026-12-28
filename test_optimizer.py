@@ -238,7 +238,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(
             box_bonus("聚光灯++", total, 1), dict(attack=104, pressure=1560, live=1620, damage=5.2)
         )
-        for box in ("村好剑", "区域骑士"):
+        for box in ("村好剑", "区域骑士", "合锋破阵"):
             self.assertEqual(box_bonus(box, 50, 2), dict(attack=50, pressure=750, live=1500, damage=0))
             self.assertEqual(box_bonus(box, 51, 1), dict(attack=51, pressure=765, live=1560, damage=0))
 

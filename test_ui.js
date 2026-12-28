@@ -35,13 +35,13 @@ test('按上阵人数和总星提示额外加成',()=>{
     合锋破阵:{units:3,stars:5,note:'角落相邻卡',growth:{name:'破阵推演',attr:'sense',step:300,kinds:['破招','会心']}}
   }
   d.box='区域骑士'
-  assert.match(boxInfo(2),/各 \+4★（人数符合）/)
+  assert.match(boxInfo(2),/恰好上阵 2 台.*各 \+4★（人数符合）/)
   assert.match(boxInfo(3),/人数不符/)
   d.box='三角进攻'
   assert.match(boxInfo(3),/芯盒逻辑.*240.*会心、闪避.*10★.*援助增伤 \+20%/)
   d.box='合锋破阵'
   assert.match(boxInfo(2,99),/上阵总感知.*300.*破招、会心.*人数不符.*还差 1★/)
-  assert.match(boxInfo(3,100),/已达 100★.*3 抗压/)
+  assert.match(boxInfo(3,100),/至少上阵 3 台.*各 \+5★（人数符合）.*已达 100★.*3 抗压.*0.1% 驻场增伤/)
 })
 
 test('只迁移聚光灯和合锋破阵的原始盘面，保留已开格对局',()=>{

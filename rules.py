@@ -89,7 +89,7 @@ BOXES = {
         pvp="LLSSLL" "LOOSLL" "STOOSL" "LSOOTS" "LLSOOL" "LLSSLL",
         units=3, stars=5, attackPerStar=1,
         growth=dict(name="破阵推演", attr="sense", step=300, kinds=["破招", "会心"]),
-        note="相邻角落机体的卡",
+        note="与位于角落的机体相邻的心得卡",
     ),
     "区域骑士": dict(
         pve="LLLLSL" "LSLSLL" "SLLLLS" "LSSOTL" "SLLOOS" "LLSSLL",
@@ -268,10 +268,12 @@ def score(d, units, placed, extra):
             give(w // 200, label="星光引力")
         elif box == "村好剑":
             give(w // 200, label="初心共鸣")
+        elif box == "合锋破阵":
+            if len(team) >= preset["units"] and any(units[i] in CORNERS for i in near):
+                give(preset["stars"], label=box)
         elif len(team) == preset.get("units"):
             if (
                 (box == "三角进攻" and len(near) >= 2)
-                or (box == "合锋破阵" and any(units[i] in CORNERS for i in near))
                 or (box == "区域骑士" and d["grid"][p] in "TS")
             ):
                 give(preset["stars"], label=box)

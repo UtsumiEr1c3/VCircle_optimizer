@@ -71,7 +71,7 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 | 村好剑 | 6 | — | 8 | 初心共鸣取相邻机体的最高意志，每满 200 点给本卡 +1★ |
 | 聚光灯++ | 8 | — | 12 | 仅上阵 1 台，机体意志每满 200 点给相邻卡 +1★ |
 | 三角进攻 | 4 | 10 | 12 | 三段论按芯盒逻辑每满 240 点给会心、闪避卡各 +1★，此项每张最多 +5★。上阵 3 台时，同时相邻至少 2 台的卡另加 10★ |
-| 合锋破阵 | 4 | 10 | 12 | 破阵推演按上阵总感知每满 300 点给破招、会心卡各 +1★，此项每张最多 +5★。上阵 3 台时，与占据盘面角格的机体相邻的卡另加 5★ |
+| 合锋破阵 | 4 | 10 | 12 | 破阵推演按上阵总感知每满 300 点给破招、会心卡各 +1★，此项每张最多 +5★。至少上阵 3 台时，与占据盘面角格的机体相邻的卡另加 5★ |
 | 区域骑士 | 4 | 10 | 12 | 上阵总感知每满 300 点，破招、格挡卡各 +1★，此项每张最多 +5★。恰好上阵 2 台时，特殊格上的所有卡另加 4★ |
 
 五种芯盒的基础加成为每星攻击 +1、抗压 +15，同接前 50 星每星 +30，从第 51 星起每星 +60。攻防计入综合评分，同接、驻场增伤、援助增伤和对抗后的属性提升仅展示。属性加星与摆放加星独立触发，叠加后再按单卡上限封顶。
@@ -83,7 +83,7 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 
 聚光灯++联赛初始开放 A3–D3、A4–D4，其中 B3、A4、B4 为特殊格。合锋破阵联赛初始开放 B2、C2、B3、C3，其中 B3 为特殊格。这两种芯盒的旧存档仅在与原始预设完全一致时自动更新，其他盘面保持原样。
 
-初始版型参考 [Kira-Queen7 的 VCircle_CoreBox_Helper 0.10](https://github.com/Kira-Queen7/VCircle_CoreBox_Helper/blob/506ebd2256f0a34e5f45f1a460bb9f50ec4017cc/VCircle_CoreBox_Helper_0.10.html)（[MIT](LICENSE)）。村好剑和区域骑士的联赛盘面与特性已按游戏截图核对。三角进攻和合锋破阵的规则、聚光灯++与合锋破阵的初始位置参考 [ToRuTyan 的配卡器](https://github.com/ToRuTyan/vcircle-corebox/blob/aa9671dea588b819d0c4f126c17fa99257f8d5b7/index.html) 和 [zhangchole 的排布助手](https://github.com/zhangchole/virtualCircle-Helper/tree/7237c97a361f8c1931864e527a948d6a4d19a974/src)。三角进攻和合锋破阵仍待游戏内核对。
+初始版型参考 [Kira-Queen7 的 VCircle_CoreBox_Helper 0.10](https://github.com/Kira-Queen7/VCircle_CoreBox_Helper/blob/506ebd2256f0a34e5f45f1a460bb9f50ec4017cc/VCircle_CoreBox_Helper_0.10.html)（[MIT](LICENSE)）。村好剑和区域骑士的联赛盘面与特性已按游戏截图核对。三角进攻和合锋破阵的规则、聚光灯++与合锋破阵的初始位置参考 [ToRuTyan 的配卡器](https://github.com/ToRuTyan/vcircle-corebox/blob/aa9671dea588b819d0c4f126c17fa99257f8d5b7/index.html) 和 [zhangchole 的排布助手](https://github.com/zhangchole/virtualCircle-Helper/tree/7237c97a361f8c1931864e527a948d6a4d19a974/src)。合锋破阵的三项特性已按游戏截图核对，三角进攻仍待游戏内核对。
 
 ## 配一局
 
