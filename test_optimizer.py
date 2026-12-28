@@ -4,7 +4,7 @@ from itertools import permutations
 from random import Random
 
 from rules import BOXES, WEIGHTS, rating, CARDS, VARIANTS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
-from solver import seed, solve, solve_browser, upper_stars
+from solver import seed, solve, solve_browser, team_layouts, upper_stars
 from app import app
 
 
@@ -152,6 +152,61 @@ class TestOptimizer(unittest.TestCase):
             self.assertEqual(r["metrics"]["attack"], (40 + r["total"]) * 1000)
             self.assertEqual(r["metrics"]["pressure"], (400 + 15 * r["total"]) * 1000)
             self.assertLessEqual(r["total"], upper_stars(d))
+
+    def test_team_deal(self):
+        # 换成同样带特性的另一批卡，初始站位、解锁和发牌顺序不应受卡名影响。
+        def layouts(pool):
+            d = game(range(36), {k: [1, CARDS[k]["cap"]] for k in pool}, count=2)
+            d["people"] *= 2
+            d["grid"] = "OOTOOO" * 6
+            return [
+                (units, {p: pool.index(k) for p, k in cards.items()}, unlock)
+                for units, cards, unlock in team_layouts(d, pool, Random(42), None)
+            ]
+
+        first = layouts(["心之壁", "掌控节奏", "正面压制", "记仇", "逃跑路线", "中门对狙"])
+        self.assertTrue(first)
+        self.assertEqual(first, layouts(["限流", "同社情", "战歌起", "贴贴", "鲸落", "联动"]))
+
+    def test_triangle_seed(self):
+        # 用历史可行解检查收益，不限制机体站位和共同相邻格数量。
+        stock = {
+            "自在极意": [1, 20], "正面压制": [2, 25], "心之壁": [3, 25],
+            "全面戒备": [1, 20], "奖池叠加": [1, 20], "记仇": [3, 20],
+            "限流": [2, 25], "掌控节奏": [2, 25], "洞察破绽": [1, 15],
+            "全防住了": [1, 20], "摸头闪避": [1, 20], "意念合一": [1, 20],
+        }
+        main = dict(logic=502, will=582, sense=276, base=[158, 164, 74, 120], attack=67, pressure=879)
+        other = dict(logic=150, will=300, sense=300, base=[100, 100, 60, 60], attack=40, pressure=400)
+        d = dict(SAMPLE, grid=BOXES["三角进攻"]["pve"], box="三角进攻", budget=17,
+                 people=[main, other, other.copy()], count=3, stock=stock, mode="star")
+        for mode in ("star", "mix"):
+            with self.subTest(mode=mode):
+                d["mode"] = mode
+                pool = []
+                floors = {} if mode == "star" else {"min": 50000, "traits": 100000}
+                r = seed(d, pool, floors)
+                units = {a["index"]: a["pos"] for a in r["people"]}
+                cards = {p: a["code"] for p, a in r["cards"].items()}
+                self.assertEqual(r, score(d, units, cards, r["unlock"]))
+                if mode == "star":
+                    self.assertGreaterEqual(r["total"], 173)
+                else:
+                    reference = {k: max(a["metrics"][k] for a in pool) for k in WEIGHTS}
+                    parts = rating(r["metrics"], reference)
+                    for k, minimum in floors.items():
+                        self.assertGreaterEqual(parts[k], minimum)
+                    self.assertGreaterEqual(r["metrics"]["traits"], 6)
+
+    def test_pair_seed(self):
+        # 两台之间的特殊格需同时解锁，兼顾自动选人、禁用格和必激活。
+        d = game([], {"贴贴": [2, 25]}, mode="star", box="区域骑士", count=0,
+                 grid="OOSOOL" "OOSOOX" + "X" * 24, budget=2, required=["贴贴"])
+        d["people"] = [dict(d["people"][0], sense=s) for s in (0, 0, 800)]
+        r = seed(d, [], {})
+        self.assertEqual(r["total"], 36)
+        self.assertEqual(set(r["unlock"]), {2, 8})
+        self.assertEqual(set(r["traits"]), {"贴贴"})
 
     def test_sword(self):
         from rules import LABEL, open_cells

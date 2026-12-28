@@ -1,7 +1,7 @@
 """用布尔变量表示位置，整数变量表示星数。用独立结算器核对最终解。"""
 
 import random
-from itertools import combinations
+from itertools import combinations, islice, permutations
 import time
 from collections import Counter, defaultdict
 from rules import (
@@ -165,7 +165,7 @@ def finish_mix(result, limits, floors):
     result["reference"] = limits
 
 
-def swaps(cards, avail, stock):
+def swaps(cards, avail, stock, pairs=False):
     for a, b in combinations(sorted(avail), 2):
         if cards.get(a) != cards.get(b):
             yield {b if p == a else a if p == b else p: k for p, k in cards.items()}
@@ -176,6 +176,102 @@ def swaps(cards, avail, stock):
                 for p in sorted(avail):
                     if cards.get(p) != code:
                         yield cards | {p: code}
+            # 单换一张可能没有收益，成对换入能同时触发同行、同列或相邻联动。
+            if pairs and qty - used[code] >= 2:
+                for a, b in combinations(cards, 2):
+                    if code not in (cards[a], cards[b]) and (b in ROW[a] or b in COL[a] or b in N8[a]):
+                        yield cards | {a: code, b: code}
+
+
+def team_layouts(d, pool, rng, deadline):
+    """按芯盒加星、相邻特殊格和相邻覆盖分别挑选多人站位。"""
+    opened = open_cells(d)
+    usable = {p for p, state in enumerate(d["grid"]) if state != "X"}
+    special = {p for p in usable if d["grid"][p] in "TS"}
+    rings = {p: set().union(*(N4[q] for q in b)) - b for p, b in BLOCK.items() if b <= usable}
+    people = d["people"]
+
+    def deal(cells, active):
+        cards = pool.copy()
+        rng.shuffle(cards)
+        layout = {}
+        if active:
+            # 特性优先的候选先各放一张，同名特性只算一次。
+            first = {}
+            for k in cards:
+                if VARIANTS[k]["trait"]:
+                    first.setdefault(VARIANTS[k]["name"], k)
+            names = sorted(first, key=lambda name: name not in d["required"])
+            for p, name in zip((p for p in cells if p in active), names):
+                layout[p] = first[name]
+                cards.remove(first[name])
+        layout.update(zip((p for p in cells if p not in layout), cards))
+        return layout
+
+    count = lineup_count(d)
+    sizes = [count] if count else range(2, len(people) + 1)
+    for n in sizes:
+        slots = min(len(pool), min(len(usable), len(opened) + d["budget"]) - 4 * n)
+        if slots <= 0:
+            continue
+        plans = [[], [], []]
+        for group in combinations(rings, n):
+            if deadline is not None and time.perf_counter() >= deadline:
+                return
+            taken = set().union(*(BLOCK[p] for p in group))
+            if len(taken) != 4 * n or len(taken - opened) > d["budget"]:
+                continue
+            free = usable - taken
+            near = set().union(*(rings[p] for p in group)) & free
+            shared = set().union(*(rings[a] & rings[b] for a, b in combinations(group, 2))) & free
+            bonus = set()
+            if BOXES[d["box"]].get("units") == n:
+                if d["box"] == "三角进攻":
+                    bonus = shared
+                elif d["box"] == "合锋破阵":
+                    bonus = set().union(*(rings[p] for p in group if p in CORNERS)) & free
+                elif d["box"] == "区域骑士":
+                    bonus = special & free
+            hits = min(slots, len(near)) + min(slots, len(shared))
+            traits = min(slots, len(near & special))
+            plan = group, near, shared, bonus
+            plans[0].append(((len(bonus), hits), plan))
+            plans[1].append(((traits, len(bonus), hits), plan))
+            plans[2].append(((hits, traits, len(bonus)), plan))
+
+        # 分开取样，最终收益统一按实际摆法结算。
+        for choices in plans:
+            rng.shuffle(choices)
+            choices.sort(key=lambda item: item[0], reverse=True)
+            del choices[10:]
+        for picks in zip(*plans):
+            for style, (_, (group, near, shared, bonus)) in enumerate(picks):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    return
+                taken = set().union(*(BLOCK[p] for p in group))
+                active = special - taken if style == 1 or d["required"] else set()
+                cells = sorted(
+                    usable - taken,
+                    key=lambda q: (
+                        q in active, q in bonus,
+                        q in near and q in special, q in shared, q in near, q in special, rng.random(),
+                    ),
+                    reverse=True,
+                )
+                extra = taken - opened
+                for q in cells:
+                    if len(extra) >= d["budget"]:
+                        break
+                    if q not in opened:
+                        extra.add(q)
+                try:
+                    unlock = order(d, extra)
+                except ValueError:
+                    continue
+                cells = [q for q in cells if q in opened or q in extra][:slots]
+                for ids in permutations(range(len(people)), n):
+                    units = dict(zip(ids, group))
+                    yield units, deal(cells, active), unlock
 
 
 def seed(d, pool_results, floors, *, rng=None, deadline=None):
@@ -204,6 +300,17 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
             return r["values"][key]
         return mix_value(r, reference, floors)
 
+    def evaluate(units, cards, extra):
+        try:
+            r = score(d, units, cards, extra)
+        except ValueError:
+            return None
+        if mixing:
+            for k, v in r["metrics"].items():
+                reference[k] = max(reference[k], v)
+            pool_results.append(r)
+        return r
+
     # 部分试摆先向特殊格集中的位置扩展，剩余试摆保留随机性。
     anchors = []
     for p, block in BLOCK.items():
@@ -217,6 +324,16 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
     pool = [k for k, (n, _) in d["stock"].items() for _ in range(n)]
     required = set(d["required"])
     count = lineup_count(d)
+    multi = (count or len(d["people"])) > 1
+    if multi:
+        for units, layout, extra in team_layouts(d, pool, rng, deadline):
+            result = evaluate(units, layout, extra)
+            if not result:
+                continue
+            if not mixing:
+                pool_results.append(result)
+            if rank(result) > rank(best):
+                best = result
     for attempt in range(54 if thorough else 35):
         if deadline is not None and time.perf_counter() >= deadline:
             break
@@ -290,26 +407,22 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                     trial[a] = rng.choice(remaining)
                 else:
                     trial = {b if p == a else a if p == b else p: k for p, k in trial.items()}
-            try:
-                result = score(d, units, trial, extra)
-            except ValueError:
+            result = evaluate(units, trial, extra)
+            if not result:
                 continue
-            if mixing:
-                for k, v in result["metrics"].items():
-                    reference[k] = max(reference[k], v)
-                pool_results.append(result)
             if rank(result) >= rank(current):
                 layout, current = trial, result
             if not best or (rank(result), result["total"]) > (rank(best), best["total"]):
                 best = result
-        if key == "star" and current:
+        if current and not mixing and (multi or key == "star"):
             pool_results.append(current)
     if pool_results and (deadline is None or time.perf_counter() < deadline):
         # 对领先的不同布阵逐对换卡，让短时搜索也能利用已解锁的特殊格。
         leaders = []
         visited = set()
         for candidate in sorted(pool_results, key=rank, reverse=True):
-            signature = (tuple(a["pos"] for a in candidate["people"]), tuple(sorted(candidate["cards"])))
+            signature = (tuple(sorted((a["index"], a["pos"]) for a in candidate["people"])),
+                         tuple(sorted(candidate["cards"])))
             if signature in visited:
                 continue
             visited.add(signature)
@@ -322,27 +435,33 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
             avail = open_cells(d).union(extra).difference(*(BLOCK[p] for p in units.values()))
             if len(avail) > 20:
                 continue
-            # 对总星最高的布阵再尝试换入库存里未上场的卡。
-            reserves = d["stock"] if key == "star" and i == 0 else None
-            for step in range(3):
+            # 多人局保留多种站位，逐个尝试换入库存里的卡。
+            reserves = d["stock"] if (key == "star" and i == 0) or (multi and i < 3) else None
+            # 多人局按候选限制换卡复算总量。小盘一轮较短，仍有改进就继续。
+            remaining = 5 * 240
+            for _ in range(len(avail) if multi else 3):
                 before = candidate
                 cards = {p: a["code"] for p, a in candidate["cards"].items()}
-                for trial in swaps(cards, avail, reserves):
+                trials = swaps(cards, avail, reserves, pairs=multi)
+                for trial in islice(trials, min(240, remaining) if multi else None):
                     if deadline is not None and time.perf_counter() >= deadline:
                         break
-                    try:
-                        r = score(d, units, trial, extra)
-                    except ValueError:
-                        continue
-                    if mixing:
-                        for k, v in r["metrics"].items():
-                            reference[k] = max(reference[k], v)
-                        pool_results.append(r)
+                    remaining -= 1
+                    r = evaluate(units, trial, extra)
                     if rank(r) > rank(candidate):
                         candidate = r
-                if before is candidate:
+                # 联动成形后再交换机体，比较不同属性门槛和实际受益者。
+                cards = {p: a["code"] for p, a in candidate["cards"].items()}
+                for a, b in combinations(units, 2):
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        break
+                    trial = units | {a: units[b], b: units[a]}
+                    r = evaluate(trial, cards, extra)
+                    if rank(r) > rank(candidate):
+                        units, candidate = trial, r
+                if before is candidate or (multi and remaining <= 0):
                     break
-            if key == "star":
+            if not mixing:
                 pool_results.append(candidate)
         best = max(pool_results, key=rank)
     return trim(d, best) if best else None
