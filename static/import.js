@@ -2,7 +2,7 @@
   const dlg=$('scanDialog'), memoryKey='xuhuan.icons.v1'
   let draft, groups, lastScan, learned=[], pen='T', seq=0, unitOnly=false
   try { learned=JSON.parse(localStorage.getItem(memoryKey)||'[]') } catch {}
-  const intro='按 Ctrl + V 粘贴或选择图片。芯盒截图请保留黄色星数栏、完整芯盒和右侧卡栏。机体截图请完整显示属性浮窗。图片仅在浏览器内识别。'
+  const intro='按 Ctrl + V 粘贴或选择图片。请保留黄色星数栏、完整芯盒和右侧卡栏。识别商店时保留左侧买入页和底部 PT 栏，先重置待交易商品。机体截图请完整显示属性浮窗。图片仅在浏览器内识别。'
   function openDialog(msg) {
     dlg.classList.toggle('unit',unitOnly)
     $('scanTitle').textContent=unitOnly?'识别本回合机体属性':'从截图导入'
@@ -22,6 +22,7 @@
     seq++;draft=null;groups=null;unitOnly=false
     $('unitFace').replaceChildren();$('unitRows').replaceChildren()
     $('scanGrid').replaceChildren();$('scanCards').replaceChildren()
+    $('scanOffers').replaceChildren()
   }
   $('imageFile').onchange=e=>{
     const file=e.target.files[0]
@@ -68,6 +69,7 @@
         $('scanBox').value=draft.preset
       } finally {image.close()}
       $('preview').hidden=false
+      previewShop(draft.shop)
       $('scanHint').textContent='盘面 '+draft.onBoard+' 张，右侧 '+(draft.seen.length-draft.onBoard)+' 张。请核对底纹、遮挡格和卡名。未显示的卡牌无法识别。'
       $('scanBudget').value=draft.budget??d.budget
       $('budgetHint').textContent=draft.budget===null?'未识别，已沿用':'已识别'
@@ -85,6 +87,40 @@
       openDialog(err.name==='Error'?err.message:err.name==='InvalidStateError'?
         '图片解码失败，请重新截图或选择 PNG、JPEG 文件。':'导入失败，请刷新页面或重启配装服务后再试。')
     }
+  }
+  function previewShop(shelf){
+    $('scanShop').hidden=!shelf
+    $('scanOffers').replaceChildren()
+    if(!shelf)return
+    $('includeShop').checked=true
+    $('scanPT').textContent=shelf.pt==null?'余额待填':'余额 '+shelf.pt+' PT'
+    $('scanPT').append(shelf.line)
+    shelf.merged=CardScan.mergeShop(shop,shelf)
+    $('mergeShopOption').hidden=!shelf.merged
+    $('mergeShop').checked=!!shelf.merged
+    if(shelf.merged)$('mergeShopText').textContent='保留上次截图中未显示的商品，合并后共 '+shelf.merged.length+' 个货位'
+    for(const [i,item] of shelf.offers.entries()){
+      const el=document.createElement('div')
+      if(item)el.append(item.face,(item.name||'待核对')+' · '+(item.price??'?')+' PT')
+      else el.textContent='货位 '+(i+1)+' · 未识别'
+      $('scanOffers').append(el)
+    }
+    $('scanShopHint').textContent=shelf.selected?'已有待交易商品，建议重置购买后重新截图。继续导入需手填可用余额并核对货位。':
+      '只读取完整商品行。翻页时保留一整行重叠商品，每屏分别导入。点「仅更新商店」可保留盘面和持卡。'
+  }
+  function importShop(){
+    const {pt,selected,offers,merged}=draft.shop
+    shop.pt=selected?null:pt
+    const slots=merged&&$('mergeShop').checked?merged:offers
+    shop.offers=slots.map(item=>item?{name:item.name,price:item.price}:null)
+    $('shopPanel').open=true
+  }
+  $('onlyShop').onclick=()=>{
+    importShop()
+    dlg.close()
+    shopForm();changed(false)
+    status('仅更新了商店，请核对余额和货架。'+(example?'持卡和机体仍为演示数据。':''))
+    $('shopPanel').scrollIntoView({block:'nearest'})
   }
   const faceKey='xuhuan.faces.v1'
   let faces=[]
@@ -277,12 +313,15 @@
     d.box=$('scanBox').value||d.box
     d.grid=draft.board.map(t=>t.state).join('')
     d.stock=stock;d.budget=Number(budget.value)
+    const hasShop=draft.shop&&$('includeShop').checked
+    if(hasShop)importShop()
     lastScan=draft.scan&&{...draft.scan,stock,inventory:JSON.stringify(stock)}
     d.required=d.required.filter(k=>Object.keys(stock).some(code=>data.variants[code].name===k))
     const fromDemo=example
     if(fromDemo&&JSON.stringify(d.people)===JSON.stringify(data.sample.people))d.people=[fresh()]
     example=false
     dlg.close();form()
-    status('已导入。'+(fromDemo?'请核对机体属性，未填写的属性按 0 计算。':'已沿用机体属性。')+'还可以在盘面和库存中调整。')
+    status('已导入。'+(fromDemo?'请核对机体属性，未填写的属性按 0 计算。':'已沿用机体属性。')+(hasShop?'请核对商店货位和 PT。':'还可以在盘面和库存中调整。'))
+    if(hasShop)$('shopPanel').scrollIntoView({block:'nearest'})
   }
 })()

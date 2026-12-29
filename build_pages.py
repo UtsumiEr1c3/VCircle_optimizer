@@ -34,9 +34,9 @@ def build():
     runtime = site / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
     (site / "static").mkdir(exist_ok=True)
-    for name in ("rules.py", "placement_search.py", "solver.py", "cp_model_wasm.py", "cards.json", "units.json", "LICENSE"):
+    for name in ("rules.py", "placement_search.py", "solver.py", "shop.py", "cp_model_wasm.py", "cards.json", "units.json", "LICENSE"):
         shutil.copyfile(name, site / name)
-    for name in ("style.css", "ui.js", "scan.js", "import.js"):
+    for name in ("style.css", "ui.js", "shop.js", "scan.js", "import.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
     data = dict(boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE, **ROSTER)
     (site / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")

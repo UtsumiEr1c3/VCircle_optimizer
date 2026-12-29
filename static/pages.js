@@ -163,11 +163,11 @@ window.solveInBrowser=(input,onProgress=()=>{})=>new Promise((resolve,reject)=>{
       }else if(data==='ready'){
         stage='cp'
         watch()
-        onProgress({threads,label:threads?'正在加载 CP-SAT 求解器…':fallback||'正在准备试摆…'})
+        onProgress({threads,label:input.shop?'正在准备商店试摆…':threads?'正在加载 CP-SAT 求解器…':fallback||'正在准备试摆…'})
       }else if(data==='search'){
         stage='search'
         watch(input.seconds*1000+60000)
-        const label=threads?'浏览器 CP-SAT · '+threads+' 线程':fallback||'正在试摆'
+        const label=input.shop?'正在比较购买组合':threads?'浏览器 CP-SAT · '+threads+' 线程':fallback||'正在试摆'
         onProgress({label:label+' · 搜索预算 '+input.seconds+' 秒'})
       }else if(data.runtimeError)failed(data.runtimeError)
       else{

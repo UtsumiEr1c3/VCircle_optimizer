@@ -11,6 +11,7 @@ from urllib.request import urlopen
 from flask import Flask, jsonify, request, send_file
 from rules import BOXES, CARDS, ROSTER, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
 from solver import solve
+from shop import recommend_shop
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 65536
@@ -50,7 +51,8 @@ def optimize():
     if not lock.acquire(blocking=False):
         return jsonify(error="上次搜索仍在进行，请稍候"), 409
     try:
-        return jsonify(solve(request.get_json()))
+        d = request.get_json()
+        return jsonify(recommend_shop(d) if isinstance(d, dict) and "shop" in d else solve(d))
     except (ValueError, KeyError, TypeError, IndexError) as exc:
         msg = (
             str(exc)

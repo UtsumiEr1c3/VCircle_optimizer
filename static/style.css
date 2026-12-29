@@ -156,3 +156,55 @@ small{color:#acafc9;align-self:center;text-align:center;font:12px Consolas}
 #limitSummary{font-size:12px}
 #clearLimits{font-size:12px;padding:4px 8px}
 @media(max-width:560px){.scores small{display:block}.boardpanel #title{font-size:15px}}
+
+/* 货位从左到右、从上到下，每排三张。 */
+#shopPanel{margin-top:0;padding:15px 16px;color:#232539}
+#shopPanel summary{font-size:17px;font-weight:700;color:inherit}
+#shopSummary{float:right;color:var(--purple);font-size:13px;background:#f0edff;padding:2px 8px;border-radius:7px}
+#shopPanel label{margin:0}
+#shopPanel input,#offers select{margin:0;padding:5px}
+#shopPanel .line input{margin-top:3px}
+.shopHead{color:var(--muted);justify-content:space-between;font-size:12px;padding-right:9px}
+#offers>div{display:grid;grid-template-columns:23px 1fr 65px;gap:5px;align-items:center;margin-top:4px}
+#offers span{text-align:center;background:var(--light,#f1f2f8);color:var(--ink,var(--muted));border-radius:6px;font-weight:700}
+#offers select{font-size:13px}
+#addShopRow{width:100%;font-size:12px;padding:3px;margin-top:5px;color:var(--purple);border-style:dashed}
+#offers .expensive input{color:#984218;background:#fff3df}
+#offers .selected select,#offers .selected input{background:#eeebff;border-color:#9077fb;color:#42289d}
+#offers select:invalid,#offers input:invalid{background:#fff1ca;border-color:#d8a83c}
+#strategies{display:flex;gap:5px;margin:12px 0 7px}
+#strategies button{flex:1;font-size:13px;padding:4px}
+#strategies [aria-pressed=true]{color:var(--purple);background:#f0edff;border-color:#a392ef}
+.shopRate{display:flex;gap:5px;align-items:center}
+#shopPanel .shopRate input{width:62px;padding:2px 5px}
+#shopPanel p{font-size:12px;line-height:1.6;margin-top:6px}
+#shopPanel a{color:var(--purple)}
+.shopControls button{padding:4px 8px;font-size:13px}
+#buySolve,#buyApply{color:white;background:var(--purple);border-color:var(--purple)}
+#buySolve{flex:1}
+#buySolve:hover,#buyApply:hover{background:#5237ca}
+#buyApply{width:100%;margin-top:8px}
+#shopMessage{color:#934812}
+#shopChoice:not(:empty){border-radius:10px;background:#e8f8ee;color:#176547;padding:9px 11px;margin-top:10px}
+#shopChoice strong{font-size:15px;display:block}
+#shopPlans button{width:100%;display:grid;grid-template-columns:1fr 1fr;text-align:left;white-space:normal;font-size:12px;padding:5px 9px;line-height:1.55;margin-top:5px}
+#shopPlans button span:first-of-type{text-align:right}
+#shopPlans button span:last-child{grid-column:1/-1;font-weight:400}
+#shopPlans button[aria-pressed=true]{color:#5035ba;background:#f4f1ff;border-color:#9b87eb}
+#scanShop{padding:10px 12px;border:1px solid var(--border);border-radius:12px;margin-bottom:12px}
+#scanShop .row{flex-wrap:wrap}
+#scanShop label{font-size:15px;font-weight:600;color:#232539}
+#scanShop #mergeShopOption{font-size:13px;color:var(--purple);margin-top:6px}
+#scanPT canvas{vertical-align:middle;width:144px;margin-left:6px}
+#onlyShop{margin-left:auto;color:var(--purple)}
+#scanOffers{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:7px;font-size:13px}
+#scanOffers div{display:flex;align-items:center;gap:6px;background:#f5f5fa;padding:4px;border-radius:6px}
+#scanOffers canvas{width:32px;border-radius:4px}
+#scanShopHint{margin-top:5px}
+#jumpShop{display:none}
+@media(max-width:990px){#jumpShop{display:block;width:100%;margin-bottom:12px;color:var(--purple)}}
+@media(max-width:630px){
+  #scanOffers div{flex-direction:column;text-align:center;gap:2px;font-size:12px}
+  #scanPT canvas{display:none}
+  #shopPanel{scroll-margin:10px}
+}

@@ -3,7 +3,42 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
-const {pattern,stitch,unitStats,matchFace,quality}=runInNewContext(readFileSync('static/scan.js','utf8')+'\nCardScan')
+const {pattern,stitch,shopRows,mergeShop,unitStats,matchFace,quality}=runInNewContext(readFileSync('static/scan.js','utf8')+'\nCardScan')
+
+test('商店按白底和价格条找完整行，忽略上下残行和空位',()=>{
+  const width=573,height=717
+  function scan(tops){
+    const data=new Uint8ClampedArray(width*height*4)
+    for(const top of tops){
+      for(let y=Math.max(0,top);y<Math.min(height,top+232);y++){
+        // 只画第三列，前两列留空。
+        for(let x=394;x<573;x++)data.set(y-top<148?[255,255,255]:[172,112,255],(y*width+x)*4)
+      }
+    }
+    return [...shopRows({width,height,getContext:()=>({getImageData:()=>({data})})})]
+  }
+  assert.deepEqual(scan([6,325,644]),[6,325])
+  assert.deepEqual(scan([-219,100,419]),[100,419])
+  assert.deepEqual(scan([-96,223,542]),[223])
+  assert.deepEqual(scan([]),[])
+})
+
+test('翻页双向拼接九个货位，重复截图不追加，余额或重叠行有变时不拼接',()=>{
+  const offers=[...'ABCDEFAGH'].map(name=>({name,price:60}))
+  const top={pt:659,selected:0,offers:offers.slice(0,6)}
+  const bottom={...top,offers:offers.slice(3)}
+  for(const [a,b] of [[top,bottom],[bottom,top]]){
+    const merged=mergeShop(a,b)
+    assert.deepEqual(merged,offers)
+    assert.deepEqual(mergeShop({...a,offers:merged},b),offers)
+    assert.equal(mergeShop(a,a),null)
+  }
+  assert.equal(mergeShop(top,{...bottom,pt:599}),null)
+  assert.equal(mergeShop(top,{...bottom,selected:60}),null)
+  for(const item of [null,{name:'D',price:120},{name:'',price:60}]){
+    assert.equal(mergeShop(top,{...bottom,offers:[item,...bottom.offers.slice(1)]}),null)
+  }
+})
 
 test('将浮窗主数值按求解器的破招、格挡、会心、闪避顺序填入',()=>{
   const stats=unitStats([784,655,308,51,879,44,90,128,134])

@@ -3,6 +3,19 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
+const {choosePlan}=runInNewContext(readFileSync('static/shop.js','utf8')+'\n;({choosePlan})')
+
+test('商店按留存估值、预留金额与本轮目标选方案，同分少花',()=>{
+  const plans=[0,60,120,180].map((cost,i)=>({cost,values:{mix:[50,60,70,76][i],star:20+i}}))
+  const shop={pt:193,reserve:0,rate:7}
+  assert.equal(choosePlan(plans,'mix',shop).cost,120)
+  assert.equal(choosePlan(plans,'mix',{...shop,rate:10}).cost,0)
+  assert.equal(choosePlan(plans,'mix',{...shop,rate:0}).cost,180)
+  assert.equal(choosePlan(plans,'star',shop).cost,180)
+  assert.equal(choosePlan(plans,'mix',{...shop,reserve:133}).cost,60)
+  assert.equal(choosePlan(plans,'mix',{...shop,reserve:193}).cost,0)
+  assert.equal(choosePlan(plans.slice(1),'mix',{...shop,reserve:193}),null)
+})
 const fields={choose:{},cap:{},cardInfo:{},count:{},previewLevel:{},previewLogic:{value:'0'},traitInfo:{},logicLabel:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
 const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,d,data}=runInNewContext(readFileSync('static/ui.js','utf8')+`

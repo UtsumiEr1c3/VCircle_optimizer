@@ -25,6 +25,15 @@
   </div>
 </form>
 <div id="preview" hidden>
+  <div id="scanShop" hidden>
+    <div class="row">
+      <label><input type="checkbox" id="includeShop" checked> 导入心得商店</label>
+      <span id="scanPT"></span><button id="onlyShop">仅更新商店</button>
+    </div>
+    <div id="scanOffers"></div>
+    <label id="mergeShopOption" hidden><input type="checkbox" id="mergeShop"> <span id="mergeShopText"></span></label>
+    <p id="scanShopHint"></p>
+  </div>
   <div class="scanPanel">
     <div>
       <h2><span id="gridCount"></span><select id="scanBox" aria-label="芯盒与底纹"></select></h2>
@@ -110,9 +119,35 @@
 </details>
 <div class="actions"><button id="solve">计算推荐摆法</button><button id="accept" disabled>沿用解锁</button></div>
 <div id="status" role="status"></div>
+<button id="jumpShop">查看商店与购买推荐 ↓</button>
 <div id="report"></div>
 </div>
 <aside class="inventory">
+<details class="note" id="shopPanel">
+  <summary>心得商店 <span id="shopSummary">购买推荐</span></summary>
+  <div class="line">
+    <label>现有 PT<input id="shopPT" type="number" min="0" max="999999" placeholder="待填" required></label>
+    <label>至少留给下轮<input id="reservePT" type="number" min="0" max="999999" placeholder="0"></label>
+  </div>
+  <div class="row shopHead"><span>货位 · 商品</span><span>价格 PT</span></div>
+  <div id="offers"></div>
+  <button id="addShopRow">＋ 一排货位</button>
+  <div id="shopPolicy">
+    <div id="strategies">
+      <button data-rate="10">攒钱</button><button data-rate="7">均衡</button><button data-rate="0">冲分</button>
+    </div>
+    <label class="shopRate">留存 60 PT 折合 <input id="ptValue" type="number" min="0" max="100" step="0.1" required> 综合分</label>
+  </div>
+  <p id="shopHint"></p>
+  <div class="line shopControls"><button id="buySolve">计算购买推荐</button><button id="clearShop">清空货架</button></div>
+  <div id="shopMessage" role="status"></div>
+  <div id="shopResult" hidden>
+    <div id="shopChoice" aria-live="polite"></div>
+    <button id="buyApply">已在游戏中购买，记入库存</button>
+    <div id="shopPlans"></div>
+  </div>
+  <p>粘贴完整买入页可识别货架。请核对价格，每格按一张 1 级卡试摆。<a href="?shop-demo" target="_blank" rel="noopener">查看商店演示 ↗</a></p>
+</details>
 <section><h2>持有心得卡 <span id="qty"></span></h2>
 <div class="line"><label>选择卡牌<select id="choose"></select></label>
 <label>上限<select id="cap"><option value="15">绿 15</option><option value="20">蓝 20</option><option value="25">紫 25</option><option value="30">橙 30</option></select></label><button id="add">＋</button></div>
@@ -131,6 +166,7 @@
 </details>
 </aside>
 </main>
+<script src="static/shop.js"></script>
 <script src="static/ui.js"></script>
 <script src="static/scan.js"></script>
 <script src="static/import.js"></script>

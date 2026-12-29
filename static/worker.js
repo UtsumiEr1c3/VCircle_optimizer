@@ -31,7 +31,7 @@ let python,cp
 async function init(){
   const py=await loadPyodide({indexURL:runtimeRoot,stdLibURL:runtimeRoot+'stdlib.bin'})
   self.postMessage({progress:true,label:'正在加载规则和卡表…'})
-  await Promise.all(['rules.py','placement_search.py','solver.py','cards.json','units.json'].map(async name=>{
+  await Promise.all(['rules.py','placement_search.py','solver.py','shop.py','cards.json','units.json'].map(async name=>{
     const response=await fetch('../'+name)
     if(!response.ok)throw Error('Cannot load '+name)
     py.FS.writeFile(name,await response.text())
@@ -39,12 +39,15 @@ async function init(){
   py.runPython(`
 import json
 from solver import solve_shared, solve_browser
+from shop import recommend_shop
 from pyodide.ffi import JsException
 
 async def calculate(payload, threads):
     d = json.loads(payload)
     try:
-        if threads:
+        if "shop" in d:
+            result = recommend_shop(d)
+        elif threads:
             import cp_model_wasm
             result = await solve_shared(d, cp_model_wasm, threads)
         else:
@@ -80,7 +83,7 @@ self.onmessage=async({data:{input,threads}})=>{
   try{
     python??=await init()
     self.postMessage('ready')
-    if(threads){
+    if(threads&&!input.shop){
       try{cp??=await initCp(threads)}
       catch(err){self.postMessage({runtimeError:String(err)});return}
     }

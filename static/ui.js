@@ -20,7 +20,8 @@ function restoreGrid(box,grid){
   return old[box]===grid?data.boxes[box].pve:grid
 }
 function save(){
-  try{localStorage.setItem(key,JSON.stringify({d,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
+  if(shopDemo){$('saved').textContent='商店演示 · 不保存到对局';return}
+  try{localStorage.setItem(key,JSON.stringify({d,shop,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
   catch{$('saved').textContent='浏览器未允许保存'}
 }
 function status(msg,bad=false){
@@ -61,6 +62,7 @@ function boxInfo(count,total){
 }
 function changed(clear=true){
   version++;r=null;editing=true
+  resetShopResults()
   if(clear)cache={}
   $('report').innerHTML='';$('detail').textContent=''
   $('explain').textContent=desc[d.mode]
@@ -210,7 +212,7 @@ function form(){
     $('people').append(el)
   })
   $('addUnit').disabled=d.people.length>=3
-  stock();changed()
+  shopForm();stock();changed()
 }
 function levelCodes(name){
   return Array.from({length:9},(_,i)=>i?name+'@'+(i+1):name)
@@ -316,7 +318,7 @@ function draw(){
   const show=r&&!editing
   $('title').textContent=show?'推荐摆放  ·  '+r.total+' ★':'编辑芯盒'
   $('toggle').hidden=!r;$('toggle').textContent=show?'编辑格子':'查看推荐'
-  $('accept').disabled=!show||!r.unlock.length
+  $('accept').disabled=!show||!r.unlock.length||!!r.buy?.length
   $('tools').hidden=!!show
   $('board').replaceChildren()
   const active=new Set([...d.grid].flatMap((c,p)=>'OT'.includes(c)?[p]:[]))
@@ -433,9 +435,11 @@ function report(){
     if(label)title.textContent+=' · '+label
   })
   $('legend').textContent+='　·　'+(r.unlock.length?'解锁顺序　'+r.unlock.map(coord).join(' → '):'无需开格')
+  if(r.buy?.length)$('title').textContent=$('title').textContent.replace('推荐摆放','买后试摆')
   $('detail').textContent=''
 }
-async function run(){
+async function run(shopping=false){
+  if($('solve').disabled)return
   if(d.mode==='mix'){
     const invalid=$('limitFields').querySelector('input:invalid')
     if(invalid){
@@ -445,11 +449,17 @@ async function run(){
       return
     }
   }
+  if(shopResults)changed(false)
   const ticket=version
+  $('buySolve').disabled=true
+  if(shopping){
+    $('buySolve').textContent='正在比较…'
+    $('shopMessage').textContent='正在比较购买组合与不买时的摆法…'
+  }
   $('solve').disabled=true;$('solve').textContent='正在计算…'
   status(window.solveInBrowser?'正在准备浏览器计算…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
-    const input=solveInput()
+    const input=shopping?{...d,shop:{pt:shop.pt,offers:shop.offers}}:solveInput()
     let result
     if(window.solveInBrowser){
       result=await window.solveInBrowser(input,progress=>{
@@ -461,13 +471,28 @@ async function run(){
       if(!response.ok&&!result.error)throw Error('Solver request failed')
     }
     if(version!==ticket)return
-    if(result.error){status(result.error,true);return}
+    if(result.error){
+      status(result.error,true)
+      if(shopping)$('shopMessage').textContent=result.error
+      return
+    }
+    if(shopping){
+      if(!result.plans)throw Error('Shop support unavailable')
+      shopResults=result;showPlans()
+      return
+    }
     r=rememberResult(d.mode,result);report()
   }catch(err){
     console.error('Calculation failed',err)
-    if(ticket===version)status(window.solveInBrowser?'浏览器计算失败，请刷新后重试或使用本机版。':'无法连接计算服务，请确认启动窗口仍在运行。',true)
+    if(ticket===version){
+      status(window.solveInBrowser?'浏览器计算失败，请刷新后重试或使用本机版。':'无法连接计算服务，请确认启动窗口仍在运行。',true)
+      if(shopping)$('shopMessage').textContent=$('status').textContent
+    }
   }
-  finally{$('solve').disabled=false;$('solve').textContent='计算推荐摆法'}
+  finally{
+    $('solve').disabled=$('buySolve').disabled=false
+    $('solve').textContent='计算推荐摆法';$('buySolve').textContent='计算购买推荐'
+  }
 }
 async function init(){
   const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
@@ -543,21 +568,26 @@ async function init(){
     d.grid=[...d.grid].map((v,i)=>r.unlock.includes(i)?v==='S'?'T':'O':v).join('')
     d.budget-=r.unlock.length;form()
   }
-  $('solve').onclick=run
-  $('demo').onclick=()=>{if(confirm('用演示配置替换当前对局？')){d=structuredClone(data.sample);example=true;form()}}
-  $('reset').onclick=()=>{if(confirm('清空机体数据和库存，保留芯盒与解锁状态？')){d.people=[fresh()];d.stock={};d.count=1;d.required=[];example=false;form()}}
+  $('solve').onclick=()=>run()
+  $('demo').onclick=()=>{if(confirm('用演示配置替换当前对局？')){d=structuredClone(data.sample);shop=emptyShop();example=true;form()}}
+  $('reset').onclick=()=>{if(confirm('清空机体数据、商店和库存，保留芯盒与解锁状态？')){d.people=[fresh()];d.stock={};d.count=1;d.required=[];shop=emptyShop();example=false;form()}}
   try{
     const stored=JSON.parse(localStorage.getItem(key))
     if(stored?.d){
       d=stored.d
+      shop=stored.shop
       d.grid=restoreGrid(d.box,d.grid)
       d.seconds=restoreBudget(stored,data.sample.seconds)
       example=stored.example
     }
   }catch{}
   d??=structuredClone(data.sample)
+  shop??=emptyShop()
+  if(shopDemo)loadShopDemo()
+  initShop()
   if(!d.scoringVersion){d.mode='mix';d.scoringVersion=2}
   form()
+  if(shopDemo)run(true)
 }
 init().catch(err=>{
   console.error('Initialization failed',err)

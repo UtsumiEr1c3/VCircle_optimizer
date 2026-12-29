@@ -8,6 +8,7 @@ from placement_search import card_moves, edge_moves, improve, regrow, unit_moves
 from rules import BOXES, WEIGHTS, rating, CARDS, VARIANTS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
 from solver import mix_value, seed, solve, solve_browser, team_layouts, upper_stars
 from app import app
+from shop import recommend_shop
 
 
 def game(cells, stock, **kw):
@@ -24,6 +25,57 @@ def game(cells, stock, **kw):
 
 
 class TestOptimizer(unittest.TestCase):
+    def test_shop_duplicates(self):
+        # 一张 9 级持卡与两张同名 1 级商品各占一格，沿用手填的同名上限。
+        offers = [dict(name="钢铁意志", price=120), None, dict(name="钢铁意志", price=60)]
+        d = game([0, 1, 2, 3, 6, 7, 8], {"钢铁意志@9": [1, 4]},
+                 shop=dict(pt=180, offers=offers), mode="star", seconds=1)
+        before = deepcopy(d)
+        plans = recommend_shop(d)["plans"]
+        self.assertEqual(d, before)
+        self.assertEqual([(p["cost"], p["buy"]) for p in plans], [(0, []), (60, [2]), (180, [0, 2])])
+        self.assertEqual([p["total"] for p in plans], [7, 10, 13])
+        self.assertEqual(sum(a["code"] == "钢铁意志@9" for a in plans[-1]["cards"].values()), 1)
+        d["shop"]["pt"] = 120
+        self.assertEqual([p["cost"] for p in recommend_shop(d)["plans"]], [0, 60])
+
+    def test_shop_reference(self):
+        d = game([0, 1, 2, 6, 7], {}, seconds=1,
+                 shop=dict(pt=60, offers=[dict(name="全防住了", price=60)]))
+        d["grid"] = "OOT" + d["grid"][3:]
+        base, bought = recommend_shop(d)["plans"]
+        self.assertEqual(base["reference"], bought["reference"])
+        self.assertGreater(bought["values"]["mix"], base["values"]["mix"])
+        self.assertEqual(bought["parts"]["traits"], 15)
+        d["minScores"] = {"traits": 15}
+        self.assertEqual([p["cost"] for p in recommend_shop(d)["plans"]], [60])
+        d["shop"]["pt"] = 59
+        with self.assertRaisesRegex(ValueError, "最低分"):
+            recommend_shop(d)
+
+    def test_shop_skip(self):
+        # 已持有足够副本时，同名商品不产生收益。技能要求也不能因购买而放宽。
+        d = game([0, 1, 2, 6, 7], {"钢铁意志": [1, 15]}, mode="star", seconds=1,
+                 shop=dict(pt=360, offers=[dict(name="钢铁意志", price=60)]))
+        self.assertEqual([p["buy"] for p in recommend_shop(d)["plans"]], [[]])
+        d["people"][0]["highest"] = "会心"
+        d["shop"]["offers"].append(dict(name="洞察要害", price=60))
+        self.assertEqual([p["buy"] for p in recommend_shop(d)["plans"]], [[1]])
+
+    def test_shop_api(self):
+        client = app.test_client()
+        item = dict(name="钢铁意志", price=60)
+        d = game([0, 1, 2, 6, 7], {}, seconds=1, shop=dict(pt=0, offers=[item]))
+        plans = client.post("/solve", json=d).json["plans"]
+        self.assertEqual([p["cost"] for p in plans], [0])
+        d["shop"] = dict(pt=60, offers=[None]*8 + [item])
+        plans = client.post("/solve", json=d).json["plans"]
+        self.assertEqual([p["buy"] for p in plans], [[], [8]])
+        for offers in ([], [None], [item]*10, [dict(item, name="未知")],
+                       [dict(item, price=-1)], [dict(item, price=True)]):
+            d["shop"]["offers"] = offers
+            self.assertEqual(client.post("/solve", json=d).status_code, 400)
+
     def test_large_inventory_coverage(self):
         # 22 张不同卡已有 231 种盘内交换。每个备选都应先获得一次机会，之后覆盖所有位置。
         codes = list(CARDS)

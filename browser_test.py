@@ -249,6 +249,13 @@ def compare(url, channel):
             level.select_option("心之壁@9")
             assert level.input_value() == "心之壁@9"
             assert page.input_value("#cap") == "25"
+            shelf = game([0, 1, 2, 6, 7], {}, seconds=1,
+                         shop=dict(pt=60, offers=[dict(name="钢铁意志", price=60)]))
+            base, bought = query(page, shelf)["plans"]
+            assert base["buy"] == [] and bought["buy"] == [0] and bought["cost"] == 60
+            assert base["reference"] == bought["reference"]
+            verify(shelf, base)
+            verify(dict(shelf, stock={"钢铁意志": [1, 15]}), bought)
             for name, d in inputs.items():
                 r = query(page, d)
                 log("browser", name, d, r)

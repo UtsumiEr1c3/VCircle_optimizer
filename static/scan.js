@@ -289,14 +289,114 @@ const CardScan = (() => {
     return {rows,...selectedFace(src,a,w,h,s)}
   }
 
+  // 机体头像的一角也可能具有白底和蓝色色条。以跨两格的绿色外框识别整个遮挡区。
+  function mechCells(c){
+    const a=pixels(c),cells=new Set()
+    function green(x,y){
+      const p=4*(y*c.width+x)
+      return a[p+1]>215&&a[p+1]-a[p]>38&&a[p+1]-a[p+2]>55
+    }
+    for(let p=0;p<30;p++){
+      if(p%6===5)continue
+      const x=p%6*151,y=150+Math.floor(p/6)*151
+      const hits=[0,0,0,0]
+      for(let j=12;j<290;j+=6)for(let i=0;i<12;i++){
+        hits[0]+=green(x+i,y+j)
+        hits[1]+=green(x+301-i,y+j)
+        hits[2]+=green(x+j,y+i)
+        hits[3]+=green(x+j,y+301-i)
+      }
+      if(hits.every(n=>n>100))for(const offset of [0,1,6,7])cells.add(p+offset)
+    }
+    return cells
+  }
+
+  // 价格和交易栏按字符切分，要求识别到 PT 后缀，不按品质猜测售价。
+  function readPT(line,light){
+    const ink=light?(r,g,b)=>Math.min(r,g,b)>145:(r,g,b)=>r<120&&g<135&&b<164
+    const a=pixels(line),columns=new Uint8Array(line.width)
+    for(let i=0;i<a.length;i+=4)if(ink(a[i],a[i+1],a[i+2]))columns[i/4%line.width]=1
+    let text=''
+    for(let x=0;x<columns.length;x++){
+      if(!columns[x])continue
+      const l=x
+      while(columns[x])x++
+      if(x-l<2)continue
+      const part=glyph(crop(line,l,0,x-l,line.height),ink,18)
+      const hit=readText(part,[...'0123456789/PT'],['bold 28px Arial','bold 28px "Microsoft YaHei"','28px Arial'],18)
+      if(!(hit.loss<.29&&hit.gap>.012))return ''
+      text+=hit.name
+    }
+    return text
+  }
+
+  // 商店三列一起滚动。任意一列有完整白底和底部价格条即可定位这一行。
+  function shopRows(area){
+    const a=pixels(area),w=area.width,h=area.height
+    const rows=[]
+    for(let y=0;y+230<=h;y++){
+      for(let col=0;col<3;col++){
+        const start=(y*w+col*197)*4
+        let white=0,color=0
+        for(let x=6;x<173;x+=3){
+          const p=start+x*4
+          if(Math.min(a[p],a[p+1],a[p+2])>215)white++
+          const q=p+220*w*4,r=a[q],g=a[q+1],b=a[q+2]
+          if(Math.max(r,g,b)-Math.min(r,g,b)>55)color++
+        }
+        if(white<42||color<25)continue
+        // 白底到名称条约 148 像素，略去上沿被截掉的残行。
+        let end=0
+        for(let x=6;x<173;x+=3){
+          const p=start+(143*w+x)*4
+          if(Math.min(a[p],a[p+1],a[p+2])>215)end++
+        }
+        if(end<20)continue
+        rows.push(y)
+        y+=229
+        break
+      }
+    }
+    return rows
+  }
+
+  function scanShop(src,box,identify){
+    const {x,y,sx,sy}=box
+    if(x<741*sx/151)return null
+    function patch(dx,dy,w,h,width=w,height=h){
+      const c=canvas(width,height)
+      c.getContext('2d').drawImage(src,x+dx*sx/151,y+dy*sy/151,w*sx/151,h*sy/151,0,0,width,height)
+      return c
+    }
+    // 买入页的绿色下划线，排除回收页。
+    const tab=pixels(patch(-735,-8,270,24))
+    let green=0
+    for(let p=0;p<tab.length;p+=4)if(tab[p+1]>210&&tab[p+1]-tab[p]>35&&tab[p+1]-tab[p+2]>50)green++
+    if(green<350)return null
+    const offers=[]
+    const rows=shopRows(patch(-741,90,573,717))
+    for(const top of rows)for(let col=0;col<3;col++){
+      const dx=-741+col*197,dy=90+top
+      const face=patch(dx,dy,179,188,134,134),cap=quality(face)
+      if(!cap){offers.push(null);continue}
+      const text=readPT(patch(dx+8,dy+191,163,34),false)
+      const price=/^[1-9]\d{0,5}PT$/.test(text)?parseInt(text,10):null
+      offers.push({face,cap,name:identify(face,true).name,price})
+    }
+    if(!offers.some(Boolean))return null
+    const line=patch(-522,836,341,39)
+    const hit=/^(\d{1,6})\/(\d{1,6})PT$/.exec(readPT(line,true))
+    return {offers,line,pt:hit?Number(hit[2]):null,selected:hit?Number(hit[1]):null}
+  }
+
   function analyze(src,names,templates,learned,previous='',boxes=[]){
     const box=locate(src),c=normalize(src,box)
     const title=glyph(crop(c,205,32,170,43),(r,g,b)=>Math.min(r,g,b)>188)
     // Arial 的窄加号更接近「聚光灯++」标题，中文沿用系统回退字体。
     const hit=boxes.length>1?readText(title,boxes,['bold 30px "Microsoft YaHei"','bold 30px SimHei','bold 30px SimSun','bold 30px Arial'],64):{}
     const preset=hit.loss<.22&&hit.gap>.06?hit.name:''
-    const seen=[],board=[]
-    function card(face,cap,place,side,slot){
+    const seen=[],board=[],occupied=mechCells(c)
+    function identify(face,side){
       const code=icon(face)
       let name='',best=.148,origin=''
       for(const [k,code2] of [...learned,...Object.entries(templates)]){
@@ -309,11 +409,18 @@ const CardScan = (() => {
         const text=label(face,names)
         if(text.loss<.26&&text.gap>.04){name=text.name;origin='字形待核'}
       }
-      seen.push({face,cap,place,code,name,origin,side,slot})
+      return {code,name,origin}
+    }
+    function card(face,cap,place,side,slot){
+      seen.push({face,cap,place,...identify(face,side),side,slot})
     }
     for(let p=0;p<36;p++){
       const x=151*(p%6)+75.5,y=150+151*Math.floor(p/6)+75.5
       const face=crop(c,x-67,y-67,134,134),cap=quality(face),a=pixels(face)
+      if(occupied.has(p)){
+        board.push({state:['S','T'].includes(previous[p])?'T':'O',covered:true,face})
+        continue
+      }
       let tint=0,neutral=0,mid=0,edge=0,pink=0
       for(let j=0;j<134;j++)for(let i=0;i<134;i++){
         const z=(j*134+i)*4,r=a[z],g=a[z+1],b=a[z+2]
@@ -360,7 +467,7 @@ const CardScan = (() => {
     }
     const onBoard=seen.filter(a=>!a.side).length
     if(board.filter(a=>a.covered).length>15||board.every(a=>a.state==='L'))throw Error('画面不完整，请使用芯盒全屏截图。')
-    return {board,seen,onBoard,budget:budget(c),box,preset}
+    return {board,seen,onBoard,budget:budget(c),box,preset,shop:scanShop(src,box,identify)}
   }
   // 版型仅决定底纹，解锁进度以截图或当前对局为准。
   function pattern(grid,layout){
@@ -371,21 +478,29 @@ const CardScan = (() => {
     }).join('')
   }
   // 只沿三列卡栏的整行滚动。重叠区必须完全一致，排列有歧义时不累加。
-  function stitch(previous,current){
+  function stitch(previous,current,key=v=>v){
     if(!previous.length||!current.length)return null
     let match=null
     for(let offset=3-Math.floor(current.length/3)*3;offset<=previous.length-3;offset+=3){
       const start=Math.max(0,offset),end=Math.min(previous.length,offset+current.length)
       const shared=previous.slice(start,end)
-      if(!shared.every((item,i)=>item===current[start-offset+i]))continue
+      if(!shared.every((item,i)=>key(item)===key(current[start-offset+i])))continue
       if(shared.length===current.length)return {slots:previous,overlap:shared.length}
       if(shared.length===previous.length)return {slots:current,overlap:shared.length}
-      if(new Set(shared).size<2)continue
+      if(new Set(shared.map(key)).size<2)continue
       if(match)return null
       const slots=offset<0?current.slice(0,-offset).concat(previous):previous.concat(current.slice(shared.length))
       match={slots,overlap:shared.length}
     }
     return match
+  }
+
+  // 只拼接同一余额、未勾选商品且有整行重叠的货架。缺失的名称或价格不能作为匹配依据。
+  function mergeShop(previous,current){
+    if(current.pt==null||current.pt!==previous.pt||current.selected!==0)return null
+    const key=item=>item?.name&&item.price?item.name+'@'+item.price:Symbol()
+    const match=stitch(previous.offers,current.offers,key)
+    return match&&match.slots.length>current.offers.length&&match.slots.length<=9?match.slots:null
   }
   // 机体属性浮窗与求解器使用的四项顺序不同。
   function unitStats([will,logic,sense,attack,pressure,critical,dodge,breakthrough,block]){
@@ -397,5 +512,5 @@ const CardScan = (() => {
     if(!hits.length||hits[0].d>.065||hits[1]&&hits[1].d-hits[0].d<.025)return ''
     return hits[0].name
   }
-  return {analyze,quality,diff,label,stitch,pattern,unit,unitStats,matchFace}
+  return {analyze,quality,diff,label,stitch,shopRows,mergeShop,pattern,unit,unitStats,matchFace}
 })()
