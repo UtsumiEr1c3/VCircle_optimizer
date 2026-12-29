@@ -1,10 +1,12 @@
 import unittest
+from collections import Counter
 from copy import deepcopy
 from itertools import permutations
 from random import Random
 
+from placement_search import card_moves, edge_moves, improve, regrow, unit_moves
 from rules import BOXES, WEIGHTS, rating, CARDS, VARIANTS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
-from solver import seed, solve, solve_browser, team_layouts, upper_stars
+from solver import mix_value, seed, solve, solve_browser, team_layouts, upper_stars
 from app import app
 
 
@@ -22,6 +24,84 @@ def game(cells, stock, **kw):
 
 
 class TestOptimizer(unittest.TestCase):
+    def test_large_inventory_coverage(self):
+        # 22 张不同卡已有 231 种盘内交换。每个备选都应先获得一次机会，之后覆盖所有位置。
+        codes = list(CARDS)
+        cells = list(range(22))
+        cards = dict(zip(cells, codes))
+        reserves = codes[22:]
+        moves = list(card_moves(cards, cells, reserves))
+        self.assertEqual(len(moves), 231 + 22 + 22 * len(reserves))
+        self.assertEqual(set(reserves), {k for m in moves[:3 * len(reserves)] for k in m.values()} & set(reserves))
+        self.assertEqual({(p, k) for m in moves for p, k in m.items() if k in reserves},
+                         {(p, k) for p in cells for k in reserves})
+        self.assertEqual({next(iter(cards.keys() - m.keys())) for m in moves if len(m) == 21}, set(cells))
+
+    def test_large_board_polish(self):
+        d = game(range(36), {"钢铁意志": [28, 15], "钢铁意志@9": [1, 15]}, count=2, mode="star")
+        d["people"] *= 2
+        # 两机体各有 8 个独立相邻格，平移不再能提高星数，单独检验库存换入。
+        cards = {p: "钢铁意志" for p in set(range(36)) - BLOCK[7] - BLOCK[22]}
+        initial = score(d, {0: 7, 1: 22}, cards, [])
+        result = improve(d, [initial], mix_value, {}, Random(42))
+        self.assertEqual(result["total"], initial["total"] + 8)
+        self.assertEqual(sum(c["code"] == "钢铁意志@9" for c in result["cards"].values()), 1)
+
+    def test_leave_slot_empty(self):
+        d = game([0, 1, 2, 3, 4, 6, 7], {"逃跑路线": [3, 25]}, mode="star", seconds=1)
+        full = score(d, {0: 0}, {p: "逃跑路线" for p in (2, 3, 4)}, [])
+        self.assertEqual(full["total"], 12)
+        for r in (seed(d, [], {}), solve_browser(d), solve(d)):
+            self.assertEqual((r["total"], len(r["cards"])), (21, 2))
+
+    def test_team_bridge(self):
+        # 第二台机体本身占 4 格，但还要开两个过路格。下方一排被禁用。
+        d = game([], {"钢铁意志": [2, 15]}, count=2, mode="star",
+                 grid="OOLLLL" "OOXXLL" + "X" * 24, budget=6)
+        d["people"] *= 2
+        pool = ["钢铁意志"] * 2
+        layouts = list(team_layouts(d, pool, Random(42), None))
+        self.assertTrue(layouts)
+        for units, cards, extra in layouts:
+            self.assertEqual(set(units.values()), {0, 4})
+            self.assertEqual(set(extra), {2, 3, 4, 5, 10, 11})
+            score(d, units, cards, extra)
+        for invalid in (dict(d, budget=5), dict(d, grid="OOX" + d["grid"][3:])):
+            self.assertFalse(list(team_layouts(invalid, pool, Random(42), None)))
+
+    def test_inventory_order(self):
+        stock = {k: [1, v["cap"]] for k, v in list(CARDS.items())[:12]}
+        d = game(range(18), stock, count=2, mode="star")
+        d["people"] *= 2
+        first = seed(d, [], {})
+        self.assertIsNotNone(first)
+        self.assertEqual(first, seed(dict(d, stock=dict(reversed(stock.items()))), [], {}))
+
+    def test_unit_and_region_moves(self):
+        d = game([], {"逃跑路线": [2, 25]}, count=2, mode="star",
+                 grid="OOOLXX" "OOOLXX" "LLLLXX" "OOXXXX" + "X" * 12, budget=3)
+        d["people"] *= 3
+        units, cards, extra = {0: 0, 1: 12}, {2: "逃跑路线", 8: "逃跑路线"}, {12, 13, 14}
+        opened = {0, 1, 2, 6, 7, 8, 18, 19}
+        moves = list(unit_moves(d, opened, units, cards, extra))
+        self.assertIn(({0: 1, 1: 12}, {0: "逃跑路线", 6: "逃跑路线"}, extra), moves)
+        self.assertTrue(any(set(u) == {1, 2} for u, _, _ in moves))
+        self.assertTrue(all(Counter(c.values()) == Counter(cards.values()) for _, c, _ in moves))
+        self.assertTrue(all(len(e) <= d["budget"] for _, _, e in moves))
+        # 只移动新开的卡位，起始开放、禁用格和机体格不变。
+        cards = {14: "逃跑路线"}
+        options = list(edge_moves(d, opened, units, cards, extra))
+        self.assertIn((units, {3: "逃跑路线"}, {3, 12, 13}), options)
+        for args in options:
+            score(d, *args)
+        rng = Random(9)
+        replans = [regrow(d, opened, extra, [2, 8, 14], cards, rng) for _ in range(12)]
+        self.assertTrue(any(replans))
+        for c, e in filter(None, replans):
+            self.assertEqual(Counter(c.values()), Counter(cards.values()))
+            self.assertEqual(len(e), 3)
+            score(d, units, c, e)
+
     def test_taffy_dodge(self):
         d = game([0, 1, 2, 3, 4, 6, 7, 9, 10], {"直觉闪身": [1, 15]}, count=2)
         taffy = dict(d["people"][0], vTypeId=90009001, base=[10, 30, 20, 888], will=3000)

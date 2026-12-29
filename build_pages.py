@@ -34,7 +34,7 @@ def build():
     runtime = site / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
     (site / "static").mkdir(exist_ok=True)
-    for name in ("rules.py", "solver.py", "cp_model_wasm.py", "cards.json", "units.json", "LICENSE"):
+    for name in ("rules.py", "placement_search.py", "solver.py", "cp_model_wasm.py", "cards.json", "units.json", "LICENSE"):
         shutil.copyfile(name, site / name)
     for name in ("style.css", "ui.js", "scan.js", "import.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)

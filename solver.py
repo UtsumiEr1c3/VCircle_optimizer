@@ -1,9 +1,10 @@
 """用布尔变量表示位置，整数变量表示星数。用独立结算器核对最终解。"""
 
 import random
-from itertools import combinations, islice, permutations
+from itertools import combinations, permutations
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
+from placement_search import connect_units, improve
 from rules import (
     BLOCK,
     BOXES,
@@ -168,26 +169,12 @@ def finish_mix(result, limits, floors):
     result["reference"] = limits
 
 
-def swaps(cards, avail, stock, pairs=False):
-    for a, b in combinations(sorted(avail), 2):
-        if cards.get(a) != cards.get(b):
-            yield {b if p == a else a if p == b else p: k for p, k in cards.items()}
-    if stock:
-        used = Counter(cards.values())
-        for code, (qty, _) in stock.items():
-            if used[code] < qty:
-                for p in sorted(avail):
-                    if cards.get(p) != code:
-                        yield cards | {p: code}
-            # 单换一张可能没有收益，成对换入能同时触发同行、同列或相邻联动。
-            if pairs and qty - used[code] >= 2:
-                for a, b in combinations(cards, 2):
-                    if code not in (cards[a], cards[b]) and (b in ROW[a] or b in COL[a] or b in N8[a]):
-                        yield cards | {a: code, b: code}
+ROWS = [set(range(p, p + 6)) for p in range(0, 36, 6)]
+COLUMNS = [set(range(p, 36, 6)) for p in range(6)]
 
 
 def team_layouts(d, pool, rng, deadline):
-    """按芯盒加星、相邻特殊格和相邻覆盖分别挑选多人站位。"""
+    """按芯盒加星、相邻特殊格、相邻覆盖和可用长行列分别挑选多人站位。"""
     opened = open_cells(d)
     usable = {p for p, state in enumerate(d["grid"]) if state != "X"}
     special = {p for p in usable if d["grid"][p] in "TS"}
@@ -217,7 +204,7 @@ def team_layouts(d, pool, rng, deadline):
         slots = min(len(pool), min(len(usable), len(opened) + d["budget"]) - 4 * n)
         if slots <= 0:
             continue
-        plans = [[], [], []]
+        plans = [[], [], [], [], []]
         for group in combinations(rings, n):
             if deadline is not None and time.perf_counter() >= deadline:
                 return
@@ -238,17 +225,36 @@ def team_layouts(d, pool, rng, deadline):
             hits = min(slots, len(near)) + min(slots, len(shared))
             traits = min(slots, len(near & special))
             plan = group, near, shared, bonus
-            plans[0].append(((len(bonus), hits), plan))
-            plans[1].append(((traits, len(bonus), hits), plan))
-            plans[2].append(((hits, traits, len(bonus)), plan))
+            plans[0].append(((len(bonus), hits), plan, ()))
+            plans[1].append(((traits, len(bonus), hits), plan, ()))
+            plans[2].append(((hits, traits, len(bonus)), plan, ()))
+            # 整行、整列的联动常常需要从零散的高收益格退一步。
+            # 另取两类起点，在机体旁保留一条长线，不给目标额外加分。
+            for j, lines in enumerate((ROWS, COLUMNS), 3):
+                line = max(lines, key=lambda s: (len(s & free), len(s & near), len(s & bonus)))
+                priority = (len(line & free), len(bonus), len(line & near), len(line & bonus), hits)
+                plans[j].append((priority, plan, line))
 
-        # 分开取样，最终收益统一按实际摆法结算。
+        # 按优先级依次核算连接机体需要的过路格，连不上的站位不占候选名额。
+        routes = {}
         for choices in plans:
             rng.shuffle(choices)
             choices.sort(key=lambda item: item[0], reverse=True)
-            del choices[10:]
+            selected = []
+            for item in choices:
+                if deadline is not None and time.perf_counter() >= deadline:
+                    return
+                group = item[1][0]
+                if group not in routes:
+                    taken = set().union(*(BLOCK[p] for p in group))
+                    routes[group] = connect_units(opened, usable, taken, d["budget"])
+                if routes[group] is not None:
+                    selected.append(item)
+                    if len(selected) == 10:
+                        break
+            choices[:] = selected
         for picks in zip(*plans):
-            for style, (_, (group, near, shared, bonus)) in enumerate(picks):
+            for style, (_, (group, near, shared, bonus), line) in enumerate(picks):
                 if deadline is not None and time.perf_counter() >= deadline:
                     return
                 taken = set().union(*(BLOCK[p] for p in group))
@@ -256,21 +262,20 @@ def team_layouts(d, pool, rng, deadline):
                 cells = sorted(
                     usable - taken,
                     key=lambda q: (
-                        q in active, q in bonus,
+                        q in active, q in line, q in bonus,
                         q in near and q in special, q in shared, q in near, q in special, rng.random(),
                     ),
                     reverse=True,
                 )
-                extra = taken - opened
-                for q in cells:
-                    if len(extra) >= d["budget"]:
+                extra = routes[group].copy()
+                region = opened | extra
+                while len(extra) < d["budget"]:
+                    q = next((p for p in cells if p not in region and region.intersection(N4[p])), None)
+                    if q is None:
                         break
-                    if q not in opened:
-                        extra.add(q)
-                try:
-                    unlock = order(d, extra)
-                except ValueError:
-                    continue
+                    extra.add(q)
+                    region.add(q)
+                unlock = order(d, extra)
                 cells = [q for q in cells if q in opened or q in extra][:slots]
                 for ids in permutations(range(len(people)), n):
                     units = dict(zip(ids, group))
@@ -324,7 +329,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         anchors.append((value, p, ring))
     anchors.sort(reverse=True)
 
-    pool = [k for k, (n, _) in d["stock"].items() for _ in range(n)]
+    pool = [k for k, (n, _) in sorted(d["stock"].items()) for _ in range(n)]
     required = set(d["required"])
     count = lineup_count(d)
     multi = (count or len(d["people"])) > 1
@@ -417,57 +422,19 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 layout, current = trial, result
             if not best or (rank(result), result["total"]) > (rank(best), best["total"]):
                 best = result
-        if current and not mixing and (multi or key == "star"):
+        if current and not mixing:
             pool_results.append(current)
     if pool_results and (deadline is None or time.perf_counter() < deadline):
-        # 对领先的不同布阵逐对换卡，让短时搜索也能利用已解锁的特殊格。
-        leaders = []
-        visited = set()
-        for candidate in sorted(pool_results, key=rank, reverse=True):
-            signature = (tuple(sorted((a["index"], a["pos"]) for a in candidate["people"])),
-                         tuple(sorted(candidate["cards"])))
-            if signature in visited:
-                continue
-            visited.add(signature)
-            leaders.append(candidate)
-            if len(leaders) >= 5:
-                break
-        for i, candidate in enumerate(leaders):
-            units = {a["index"]: a["pos"] for a in candidate["people"]}
-            extra = candidate["unlock"]
-            avail = open_cells(d).union(extra).difference(*(BLOCK[p] for p in units.values()))
-            if len(avail) > 20:
-                continue
-            # 多人局保留多种站位，逐个尝试换入库存里的卡。
-            reserves = d["stock"] if (key == "star" and i == 0) or (multi and i < 3) else None
-            # 多人局按候选限制换卡复算总量。小盘一轮较短，仍有改进就继续。
-            remaining = 5 * 240
-            for _ in range(len(avail) if multi else 3):
-                before = candidate
-                cards = {p: a["code"] for p, a in candidate["cards"].items()}
-                trials = swaps(cards, avail, reserves, pairs=multi)
-                for trial in islice(trials, min(240, remaining) if multi else None):
-                    if deadline is not None and time.perf_counter() >= deadline:
-                        break
-                    remaining -= 1
-                    r = evaluate(units, trial, extra)
-                    if rank(r) > rank(candidate):
-                        candidate = r
-                # 联动成形后再交换机体，比较不同属性门槛和实际受益者。
-                cards = {p: a["code"] for p, a in candidate["cards"].items()}
-                for a, b in combinations(units, 2):
-                    if deadline is not None and time.perf_counter() >= deadline:
-                        break
-                    trial = units | {a: units[b], b: units[a]}
-                    r = evaluate(trial, cards, extra)
-                    if rank(r) > rank(candidate):
-                        units, candidate = trial, r
-                if before is candidate or (multi and remaining <= 0):
-                    break
-            if not mixing:
-                pool_results.append(candidate)
-        best = max(pool_results, key=rank)
+        best = improve(d, pool_results, mix_value, floors, rng, deadline=deadline, explore=large_search(d))
     return trim(d, best) if best else None
+
+
+def large_search(d):
+    """按可用卡位和库存决定是否分出退火预算，小盘优先交给精确模型。"""
+    capacity = min(36 - d["grid"].count("X"), len(open_cells(d)) + d["budget"])
+    slots = capacity - 4 * (lineup_count(d) or 1)
+    multi = (lineup_count(d) or len(d["people"])) > 1
+    return slots >= 6 and len(d["stock"]) * slots >= (72 if multi else 120)
 
 
 def solve_browser(d):
@@ -519,12 +486,19 @@ async def solve_shared(d, cp_model, workers, fixed=None):
     candidates = []
     mixing = d["mode"] == "mix"
     floors = score_floors(d)
-    initial = seed(d, candidates, floors) if fixed is None else None
+    # 多卡局的初搜、CP-SAT 和末轮精修共享用户预算，固定摆法只走原模型。
+    explore = fixed is None and large_search(d)
+    seconds = d["seconds"]
+    warmup = (.55 if mixing else .65) * seconds if explore else 0
+    polish = .12 * seconds if explore else 0
+    initial = None
+    if fixed is None:
+        initial = seed(d, candidates, floors, deadline=start + warmup if explore else None)
     model_start = time.perf_counter()
     timing = dict(seed_ms=round((model_start - start) * 1000, 2), model_ms=0, solve_ms=0,
                   call_ms=0, calls=0, workers=workers)
     m = cp_model.CpModel()
-    people, stock, grid = d["people"], d["stock"], d["grid"]
+    people, stock, grid = d["people"], dict(sorted(d["stock"].items())), d["grid"]
     new = lambda: m.new_bool_var("")
 
     def atleast(expr, k=1):
@@ -981,13 +955,14 @@ async def solve_shared(d, cp_model, workers, fixed=None):
 
     tie = 37 * (max_star + 1)
     exact = True
+    budget = seconds - polish - min(warmup, model_start - start)
     if mixing:
         # 对各分项分别找可行基准，再把剩余预算用于综合目标。小盘可证明全部基准最优。
-        deadline = time.perf_counter() + d["seconds"]
+        deadline = time.perf_counter() + budget
         for k in WEIGHTS:
             if fixed is not None:
                 break
-            r, ok = await search(options[k], d["seconds"] * 0.08)
+            r, ok = await search(options[k], budget * 0.08)
             exact &= ok
             if r:
                 candidates.append(r)
@@ -1030,6 +1005,10 @@ async def solve_shared(d, cp_model, workers, fixed=None):
             return (mix_value(a, limits, floors), a["total"], -len(a["unlock"]))
 
         result = max(candidates, key=rank)
+        if polish and not exact:
+            result = improve(d, candidates, mix_value, floors, random.Random(43),
+                             deadline=time.perf_counter() + polish)
+            limits = maxima()
         finish_mix(result, limits, floors)
         bound = None
     else:
@@ -1041,12 +1020,15 @@ async def solve_shared(d, cp_model, workers, fixed=None):
                 >= initial["values"][d["mode"]] * tie + initial["total"] * 37 - len(initial["unlock"])
             )
             timing["model_ms"] += (time.perf_counter() - model_start) * 1000
-        r, exact = await search(target * tie + total * 37 - sum(extra.values()), d["seconds"])
+        r, exact = await search(target * tie + total * 37 - sum(extra.values()), budget)
         result = r or initial
         check(result, "限时内没有找到可行解，请延长搜索时间或检查条件")
         if r and solver.value(target) != result["values"][d["mode"]]:
             raise RuntimeError("Target mismatch")
         bound = (round(solver.best_objective_bound) + 36) // tie if r else None
+        if polish and not exact:
+            result = improve(d, [result], mix_value, floors, random.Random(43),
+                             deadline=time.perf_counter() + polish)
     for key in ("model_ms", "call_ms", "solve_ms"):
         timing[key] = round(timing[key], 2)
     result.update(

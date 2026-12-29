@@ -211,7 +211,7 @@ def compare(url, channel):
     print("backend case threads calls seed_ms model_ms solve_ms call_ms elapsed_s value stars optimal")
     client = app.test_client()
     for name, d in inputs.items():
-        # Flask 的 json= 参数会排序库存键，改变启发式搜索顺序。
+        # 保留原始库存顺序，与页面输入一致。
         r = client.post("/solve", data=json.dumps(d), content_type="application/json").get_json()
         log("native", name, d, r)
         rows[name] = [r]
@@ -254,8 +254,9 @@ def compare(url, channel):
                 log("browser", name, d, r)
                 threads = r["timing"]["workers"]
                 assert r["attempts"] == [threads] and (threads > 1 if isolated else threads == 1)
-                if name == "upper":
-                    assert r["timing"]["calls"] == 0
+                if name in ("upper", "demo-sum"):
+                    # 同一局的两种库存顺序都应在试摆阶段达到上界。
+                    assert r["timing"]["calls"] == 0 and r["bound"] == 456
                 else:
                     assert r["timing"]["calls"] == (6 if d["mode"] == "mix" else 1)
                 native = rows[name][0]
